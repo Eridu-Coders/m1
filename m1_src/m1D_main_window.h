@@ -46,6 +46,7 @@ public slots:
     void editReceive(QWidget *p_edit_widget);
     void fieldsSaved();
     void refresh();
+    void refreshTrees();
     void rollback(int p_count);
 };
 

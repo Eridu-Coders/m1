@@ -97,9 +97,11 @@ QString M1MidPlane::TEI_DivInterp::inTreeDisplayText(const M1Store::Item_lv2* p_
         .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::get_heading().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
 }
 QString M1MidPlane::TEI_DivInterp::baseText(){
+    // a <div> with only a heading (e.g. just created from the tree display): TEI_Container::baseText() would
+    // fall back on the heading again (centered) --> nothing after the bold heading
     return QString("<div><p style=\"font-weight: bold\">%1</p>\n")
                .arg(TEI_Container::get_heading()) +
-           TEI_Container::baseText() + "</div>\n";
+           (descendants().empty() ? QString() : TEI_Container::baseText()) + "</div>\n";
 }
 
 QString M1MidPlane::TEI_DivInterp::getHtmlVirtual(){
@@ -193,10 +195,36 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
     // <q>: the quotation marks are not in the source text --> added here
     if(m_chunk_tag == "q"){
         QString l_quoted = QString("“%1”").arg(TEI_Container::baseText());
-        return m_myself->getField(M1Env::TEI_REND_ATTR_SIID) == "italic" ? QString("<i>%1</i>").arg(l_quoted) : l_quoted;
+        QString l_rend = m_myself->getField(M1Env::TEI_REND_ATTR_SIID);
+        if(l_rend == "italic") return QString("<i>%1</i>").arg(l_quoted);
+        if(l_rend == "bold") return QString("<b>%1</b>").arg(l_quoted);
+        if(l_rend == "underline") return QString("<u>%1</u>").arg(l_quoted);
+        return l_quoted;
     }
     // <cit>: block made of the <quote> (rendered as an indented paragraph) followed by its <bibl>
-    if(m_chunk_tag == "cit") return QString("<div style=\"margin-bottom: 1em;\">\n%1</div>\n").arg(TEI_Container::baseText());
+    // The children are joined as in TEI_Container::baseText() except that the <quote> paragraph gets no bottom margin
+    // and the <bibl> is put in a block indented like the <quote>, so that it sits right under it with no vertical gap
+    if(m_chunk_tag == "cit"){
+        if(descendants().empty()) return QString("<div style=\"margin-bottom: 1em;\">\n%1</div>\n").arg(TEI_Container::baseText());
+        QString l_ret;
+        bool l_first = true;
+        for(const auto& l_cur_chunk: descendants()){
+            QString l_base_text;
+            if(auto l_quote = std::dynamic_pointer_cast<TEI_QuoteInterp>(l_cur_chunk))
+                l_base_text = l_quote->baseTextStyled(" margin-bottom: 0;");
+            else
+                l_base_text = l_cur_chunk->baseText();
+            l_base_text = QString("%1").arg(l_base_text.replace(g_re_no_base, "")).trimmed();
+            if(l_cur_chunk->myself()->getField(M1Store::TEI_TAG_NAME_SIID) == "bibl")
+                l_base_text = QString("<div style=\"padding-left: 2em; margin-top: 0;\">%1</div>").arg(l_base_text);
+
+            if(!l_first) l_ret += l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID);
+            l_ret += l_base_text;
+            l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID);
+            l_first = false;
+        }
+        return QString("<div style=\"margin-bottom: 1em;\">\n%1</div>\n").arg(l_ret);
+    }
     // <ref target="...">: link. <bibl> and the other bibliographic components (<author>, <date>, <publisher>,
     // <pubPlace>, <citedRange>, <biblScope>) are rendered as plain text by the final else below
     // (TEI_Container::baseText() returns the label of a child-less chunk)
@@ -204,7 +232,13 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
         QString l_target = m_myself->getField(M1Env::TEI_TARGET_ATTR_SIID);
         return l_target.length() > 0 ? QString("<a href=\"%1\">%2</a>").arg(l_target.toHtmlEscaped()).arg(m_myself->text()) : m_myself->text();
     }
-    if(m_chunk_tag == "hi") return QString("<%1>%3</%1>").arg(m_myself->getField(M1Env::TEI_REND_ATTR_SIID) == "bold" ? "b" : "i").arg(TEI_Container::baseText());
+    // <hi>: italic unless @rend says otherwise ("normal" = no particular rendering)
+    if(m_chunk_tag == "hi"){
+        QString l_rend = m_myself->getField(M1Env::TEI_REND_ATTR_SIID);
+        if(l_rend == "normal") return TEI_Container::baseText();
+        if(l_rend == "sup" || l_rend == "sub") return QString("<%1>%2</%1>").arg(l_rend).arg(TEI_Container::baseText());
+        return QString("<%1>%2</%1>").arg(l_rend == "bold" ? "b" : l_rend == "underline" ? "u" : "i").arg(TEI_Container::baseText());
+    }
     if(m_chunk_tag == "note"){
         QString l_note_n = m_myself->getField(M1Store::TEI_N_ATTR_SIID);
         return \
@@ -361,7 +395,11 @@ QString M1MidPlane::TEI_QuoteInterp::getHtmlVirtual(){
     return this->baseText();
 }
 QString M1MidPlane::TEI_QuoteInterp::baseText(){
-    return "<p style=\"padding-left: 2em; font-style: italic;\">" + TEI_Container::baseText() + "</p>\n";
+    return baseTextStyled("");
+}
+/// same as baseText() with extra CSS appended to the <p> style (used by <cit> to remove the bottom margin)
+QString M1MidPlane::TEI_QuoteInterp::baseTextStyled(const QString& p_extra_style){
+    return "<p style=\"padding-left: 2em; font-style: italic;" + p_extra_style + "\">" + TEI_Container::baseText() + "</p>\n";
 }
 
 /** --------------------------------------------------------------- TEI_ListInterp ---------------------------------

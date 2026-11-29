@@ -59,6 +59,7 @@ namespace M1UI{
         void setShowFields(bool p_show_fields){m_show_fields = p_show_fields;}
         bool showFields() const {return m_show_fields;}
         void ensureValidRoot();
+        MainWindow* mainWindow() const {return m_main_window;}
 
         QVBoxLayout* tree_vb_layout(){return m_vb_layout;}
         QWidget* scroll_area_widget(){return m_scroll_area_widget;}
@@ -75,6 +76,8 @@ namespace M1UI{
         void dbg_interp_cache();
         void garbageCollect();
         void delete_edge();
+        void create_tei_div();
+        void create_tei_paragraph();
     signals:
         void emitHtml(const QString& p_html);
         void emitFocusedVertex(M1Store::Item_lv2* p_vertex);

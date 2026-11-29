@@ -220,6 +220,19 @@ void M1UI::MainWindow::refresh(){
  * then full refresh (the tree root and the "fields" vertex are reset if they no longer exist)
  * @param p_count number of transactions to undo
  */
+/**
+ * @brief [slot] rebuild both trees after a structural change of the graph made from the Edit tab (TEI editor).
+ * Unlike refresh(), the Edit tab is left untouched and the current tab is not changed
+ */
+void M1UI::MainWindow::refreshTrees(){
+    M1_FUNC_ENTRY(g_cat_main_window, QString("Refresh trees"));
+    M1MidPlane::Interp::invalidateAllCaches();
+    M1UI::TreeRow::invalidateAllCaches();
+    m_tree_display_left->gotoVertex(nullptr);
+    m_tree_display_right->gotoVertex(nullptr);
+    M1_FUNC_EXIT
+}
+
 void M1UI::MainWindow::rollback(int p_count){
     M1_FUNC_ENTRY(g_cat_main_window, QString("Rollback %1 transaction(s)").arg(p_count));
     QString l_question = QString("Undo the %1 most recent transaction%2?\n\nThis cannot be redone.")

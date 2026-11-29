@@ -328,7 +328,9 @@ void M1UI::TreeRow::focusInEvent(QFocusEvent *p_event){
     qCDebug(g_cat_tree_row) << " Background color: " << this->palette().color(QPalette::Window);
 
     this->setAutoFillBackground(true);
-    this->repaint();
+    // update(), not repaint(): the row may get the focus while the tree is being rebuilt (TreeDisplay::addRow()),
+    // before the layout has positioned it --> an immediate repaint draws it at the wrong place in the window
+    this->update();
 }
 
 /**
@@ -338,7 +340,7 @@ void M1UI::TreeRow::focusInEvent(QFocusEvent *p_event){
 void M1UI::TreeRow::focusOutEvent(QFocusEvent *p_event){
     qCDebug(g_cat_tree_row) << "focus out: " << p_event->reason() << this->dbgOneLiner();
     this->setAutoFillBackground(false);
-    this->repaint();
+    this->update();
 }
 
 /**
@@ -474,6 +476,19 @@ void M1UI::TreeRow::contextMenuEvent(QContextMenuEvent *p_event) {
             m_td_parent, &M1UI::TreeDisplay::create_descendant_auto);
     connect(l_nd_bottom, &QAction::triggered,
             m_td_parent, &M1UI::TreeDisplay::create_descendant_bottom);
+
+    // TEI: new <div> (with its <head>) under a text or a <div>
+    M1Store::Item_lv2* l_target_vertex = m_target != nullptr ? m_target->myself() : nullptr;
+    if(l_target_vertex != nullptr && l_target_vertex->isFullVertex() &&
+       (l_target_vertex->isOfType(M1Env::TEXT_SIID) || l_target_vertex->isOfType(M1Env::TEXT_DIV_SIID))){
+        QAction *l_new_div = l_context_menu.addAction("Add New <div>");
+        connect(l_new_div, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_div);
+        // TEI: new <p> under a <div>
+        if(l_target_vertex->isOfType(M1Env::TEXT_DIV_SIID)){
+            QAction *l_new_p = l_context_menu.addAction("Create <p>");
+            connect(l_new_p, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_paragraph);
+        }
+    }
 
     QAction *l_dbg_Interp_list = l_context_menu.addAction("List Interp Cache");
     connect(l_dbg_Interp_list, &QAction::triggered,

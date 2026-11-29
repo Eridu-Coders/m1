@@ -9,6 +9,13 @@
 #include "m1B_archive.h"
 
 #include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QLabel>
+#include <QPushButton>
 
 Q_LOGGING_CATEGORY(g_cat_tree_display, "tree_display")
 
@@ -109,7 +116,9 @@ void M1UI::TreeDisplay::addRow(M1Store::Item_lv2* p_root){
 
     this->setWidgetResizable(true);
     this->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
-    this->show();
+    // not when explicitly hidden: the right tree is a QTabWidget page, hidden while another tab is current --
+    // showing it would make it appear through the current tab
+    if(!this->testAttribute(Qt::WA_WState_ExplicitShowHide) || !this->isHidden()) this->show();
 
     if(l_auto_edge_row != nullptr) l_auto_edge_row->setFocus(Qt::OtherFocusReason);
 
@@ -378,6 +387,125 @@ void M1UI::TreeDisplay::delete_edge(){
     }
     m_edge_for_menu_actions = nullptr;
     // full refresh: Interps already initialized (child lists, headings) may still reference the deleted edge's target
+    m_main_window->refresh();
+}
+
+/**
+ * @brief M1UI::TreeDisplay::create_tei_div - context menu "Add New <div>" on a text or a <div>
+ *
+ * The new <div> is added at the bottom of its parent, with the same structure as the TEI importer produces
+ * (TEIInterface::create_div() / create_chunk()): <div> vertex (@type, @n fields) owning a <head> chunk which
+ * owns a Characters chunk holding the heading text. @type: "chapter" under a text, "section" under a chapter,
+ * "subsection" further down
+ */
+void M1UI::TreeDisplay::create_tei_div(){
+    if(m_target_for_menu_actions == nullptr) return;
+    M1Store::Item_lv2* l_parent = m_target_for_menu_actions->myself();
+    if(l_parent == nullptr) return;
+
+    QString l_type;
+    if(l_parent->isOfType(M1Env::TEXT_SIID)) l_type = "chapter";
+    else if(l_parent->isOfType(M1Env::TEXT_DIV_SIID))
+        l_type = l_parent->getField(M1Env::TEI_TYPE_ATTR_SIID) == "chapter" ? "section" : "subsection";
+    else return;
+
+    // default @n: number of the existing (live) <div> children + 1
+    int l_div_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = l_parent->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_DIV_SIID))
+            l_div_count++;
+
+    // form: @n + heading
+    QDialog l_dialog(this);
+    l_dialog.setWindowTitle(QString("New <div type=\"%1\">").arg(l_type));
+    QFormLayout* l_form = new QFormLayout(&l_dialog);
+    QLabel* l_parent_label = new QLabel(&l_dialog);
+    l_parent_label->setTextFormat(Qt::PlainText);
+    l_parent_label->setText(QString(l_parent->text()));
+    l_form->addRow("Parent:", l_parent_label);
+    l_form->addRow("@type:", new QLabel(l_type, &l_dialog));
+    QSpinBox* l_n = new QSpinBox(&l_dialog);
+    l_n->setRange(1, 999);
+    l_n->setValue(std::min(999, l_div_count + 1));
+    l_form->addRow("@n:", l_n);
+    QLineEdit* l_heading = new QLineEdit(&l_dialog);
+    l_heading->setMinimumWidth(400);
+    l_form->addRow("Heading:", l_heading);
+    QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+    QPushButton* l_create = l_buttons->addButton("Create", QDialogButtonBox::AcceptRole);
+    l_create->setDefault(true);
+    l_create->setEnabled(false);
+    l_form->addRow(l_buttons);
+    connect(l_heading, &QLineEdit::textChanged, l_create, [l_create](const QString& p_text){ l_create->setEnabled(!p_text.trimmed().isEmpty()); });
+    connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+    connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+    l_heading->setFocus();
+    if(l_dialog.exec() != QDialog::Accepted) return;
+
+    const QString l_div_n = QString::number(l_n->value());
+    const QString l_heading_text = l_heading->text().trimmed();
+    if(l_heading_text.isEmpty()) return;
+    qCDebug(g_cat_tree_display) << "New <div>" << l_type << l_div_n << l_heading_text << "under" << l_parent->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx(QString("New <div> %1 %2").arg(l_type).arg(l_div_n));
+
+        // <div>
+        M1Store::Item_lv2* l_div = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("type=[%1] n=%2").arg(l_type).arg(l_div_n));
+        l_div->setType(M1Env::TEXT_DIV_SIID);
+        l_parent->linkTo(l_div, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+        l_div->setFieldEdge(l_type, M1Env::TEI_TYPE_ATTR_SIID);
+        l_div->setFieldEdge(l_div_n, M1Env::TEI_N_ATTR_SIID);
+
+        // <head>
+        M1Store::Item_lv2* l_head = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Heading");
+        l_head->setType(M1Env::TEXT_CHUNK_SIID);
+        l_head->setFieldEdge("head", M1Env::TEI_TAG_NAME_SIID);
+        l_div->linkTo(l_head, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+        // heading text
+        M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_heading_text);
+        l_chars->setType(M1Env::TEXT_CHUNK_SIID);
+        l_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+        l_head->linkTo(l_chars, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+    }
+    // full refresh: the parent's Interp (child list) is cached
+    m_main_window->refresh();
+}
+
+/**
+ * @brief M1UI::TreeDisplay::create_tei_paragraph - context menu "Create <p>" on a <div>
+ *
+ * The new <p> is added at the bottom of the <div>, with the same structure as the TEI importer produces
+ * (TEIInterface::create_paragraph_quote() / create_chunk()): <p> vertex owning a single Characters chunk
+ * reading "[New Paragraph]"
+ */
+void M1UI::TreeDisplay::create_tei_paragraph(){
+    if(m_target_for_menu_actions == nullptr) return;
+    M1Store::Item_lv2* l_div = m_target_for_menu_actions->myself();
+    if(l_div == nullptr || !l_div->isOfType(M1Env::TEXT_DIV_SIID)) return;
+
+    // label "Paragraph <k>": k = number of the existing (live) <p> children + 1
+    int l_p_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = l_div->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_PARA_SIID))
+            l_p_count++;
+
+    qCDebug(g_cat_tree_display) << "New <p> under" << l_div->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx("New <p>");
+
+        M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("Paragraph %1").arg(l_p_count + 1));
+        l_para->setType(M1Env::TEXT_PARA_SIID);
+        l_div->linkTo(l_para, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+        M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "[New Paragraph]");
+        l_chars->setType(M1Env::TEXT_CHUNK_SIID);
+        l_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+        l_para->linkTo(l_chars, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+    }
+    // full refresh: the <div>'s Interp (child list) is cached
     m_main_window->refresh();
 }
 

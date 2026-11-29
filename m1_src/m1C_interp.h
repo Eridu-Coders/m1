@@ -98,6 +98,7 @@ public:
     TreeRow(M1Store::Item_lv2* p_edge, M1UI::TreeDisplay* p_tree, int p_depth);
     virtual ~TreeRow();
     void freezeDebug(){m_freeze_debug = true;}
+    M1UI::TreeDisplay* treeDisplay() const {return m_td_parent;}
     TreeRow();
     TreeRow(const TreeRow& p_to_copy);
     TreeRow& operator=(const TreeRow p_to_copy);
@@ -613,6 +614,8 @@ public:
     virtual void buildTextDoc(TEI_DocBuilder& p_builder);
     const std::vector<std::shared_ptr<Interp>>& descendants(){initialize(); return m_descendant_list;}
     std::shared_ptr<Interp> headingInterp(){initialize(); return m_heading;}
+    /// forget the cached heading / descendants (after a structural change of the graph below this node)
+    void resetStructure(){m_initialized = false; m_descendant_list.clear(); m_heading = nullptr;}
 };
 
 /**
@@ -729,6 +732,7 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+    QString baseTextStyled(const QString& p_extra_style);
 };
 
 class TEI_ListInterp : public TEI_Container{
