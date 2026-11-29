@@ -130,7 +130,13 @@ private:
     // true when the source has whitespace between the end of the last child created in this
     // container and the point currently reached --> the next chunk gets a leading space (PCTLF)
     bool m_space_pending = false;
+    // opening bracket/quote(s) ending the last Characters run, glued to what follows (e.g. "see (<bibl>"):
+    // becomes part of the PCTLF of the next inline element chunk instead of a chunk of its own (see
+    // loadTeiInternal()). Flushed back as a Characters chunk if no such chunk follows
+    QString m_pending_opener;
 public:
+    const QString& pendingOpener() const {return m_pending_opener;}
+    void setPendingOpener(const QString& p_opener){m_pending_opener = p_opener;}
     bool spacePending() const {return m_space_pending;}
     void setSpacePending(bool p_pending){m_space_pending = p_pending;}
     TEIStackLevel(TEIEntityType p_type, M1Store::Item_lv2* p_item){m_type = p_type; m_item = p_item;}

@@ -14,6 +14,14 @@
 // g_cat_tei
 Q_LOGGING_CATEGORY(g_cat_tei, "tei_interface")
 
+// inline elements that can take opening bracket(s) glued to them in the source ("(<bibl>") in their PCTLF field
+// (see the Characters branch of loadTeiInternal()). Anything else (block elements, <note>, <l>, ...) leaves the
+// bracket(s) as a Characters chunk of their own
+static const QSet<QString> g_opener_taking_tags = {
+    "hi", "q", "name", "term", "title", "bibl",
+    "publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"
+};
+
 void M1Store::TEIInterface::init(){}
 void M1Store::TEIInterface::loadTei1(const QString& p_file_path){
     if(QFile::exists(p_file_path)){
@@ -821,6 +829,17 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
         if( !(l_tt == QXmlStreamReader::Characters && l_xml_reader.text().toString().trimmed().length() == 0))
             qCDebug(g_cat_tei).noquote() << cm_indent << format_tt_token(l_xml_reader);
 
+        // opening bracket(s) left pending by the previous Characters run (see below) and not followed by an
+        // inline element that can take it in its PCTLF (end of the container, block element, <note>, ...):
+        // restored as a Characters chunk of its own. A following Characters run takes it back itself
+        if(!cm_tei_elements_stack.empty() && cm_tei_elements_stack.top().pendingOpener().length() > 0 &&
+           (l_tt == QXmlStreamReader::EndElement ||
+            (l_tt == QXmlStreamReader::StartElement && !g_opener_taking_tags.contains(l_tok_name.toString())))){
+            QString l_opener = cm_tei_elements_stack.top().pendingOpener();
+            cm_tei_elements_stack.top().setPendingOpener("");
+            create_chunk(l_opener, "Characters");
+        }
+
         if(l_picture_path_pending && l_tt == QXmlStreamReader::StartElement && !(l_tok_name == "graphic")) throw M1Env::M1Exception("<figure> not followed by <graphic>", 1040);
         // <div>
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "div"){
@@ -1116,6 +1135,28 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
                 l_text_raw = l_text_raw.mid(l_punct_len);
             }
 
+            // opening bracket(s) left pending by a previous run (only separated from this one by a comment or
+            // the like): given back to this run
+            if(!cm_tei_elements_stack.empty() && cm_tei_elements_stack.top().pendingOpener().length() > 0){
+                l_text_raw = cm_tei_elements_stack.top().pendingOpener() + l_text_raw;
+                cm_tei_elements_stack.top().setPendingOpener("");
+            }
+
+            // mirror of the above: opening bracket(s)/quote(s) ending the run, preceded by whitespace or making up
+            // the whole run, are glued to what follows (e.g. "see (<bibl>" or "</q> (<bibl>"): held pending and
+            // put in the PCTLF of the next chunk if it is an inline element (see create_chunk() and the top of the loop)
+            static const QString l_leading_punct_chars = QStringLiteral("([{«‹“‘");
+            QString l_opener;
+            if(!cm_tei_elements_stack.empty()){
+                int l_open_start = l_text_raw.length();
+                while(l_open_start > 0 && l_leading_punct_chars.contains(l_text_raw.at(l_open_start - 1)))
+                    l_open_start--;
+                if(l_open_start < l_text_raw.length() && (l_open_start == 0 || l_text_raw.at(l_open_start - 1).isSpace())){
+                    l_opener = l_text_raw.mid(l_open_start);
+                    l_text_raw = l_text_raw.left(l_open_start);
+                }
+            }
+
             QString l_text = l_text_raw.trimmed();
             if(l_text.length() > 0){
                 // leading space iff whitespace before this run's text, either at its start or at the end
@@ -1128,6 +1169,8 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             // what precedes it. If the run was only glued punctuation (no whitespace), nothing pending
             if(!cm_tei_elements_stack.empty() && l_text_raw.length() > 0 && l_text_raw.at(l_text_raw.length() - 1).isSpace())
                 cm_tei_elements_stack.top().setSpacePending(true);
+            // whitespace before the opener (if any) has just been recorded above --> it becomes the " " of " ("
+            if(l_opener.length() > 0) cm_tei_elements_stack.top().setPendingOpener(l_opener);
         }
 
         // store @xml:id (TEXID) and @ref (TEREF) of this start tag, if any, on the node created for it

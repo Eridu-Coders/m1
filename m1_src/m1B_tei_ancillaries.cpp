@@ -203,8 +203,14 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_chunk(
     // for the container's first child (nothing to separate from) nor for <note>/<l>/<lg>, which are
     // always rendered as self-contained blocks (footnote popup, <br/>, indented <div>)
     bool l_is_first_child = cm_tei_elements_stack.top().lastChild() == nullptr;
+    QString l_pctlf;
     if(!l_is_first_child && cm_tei_elements_stack.top().spacePending() && p_tag != "note" && p_tag != "l" && p_tag != "lg")
-        l_new_chunk->setFieldEdge(" ", M1Env::PCTLF_SIID);
+        l_pctlf = " ";
+    // opening bracket(s)/quote(s) glued to this chunk in the source ("(<bibl>"): part of its leading separator.
+    // loadTeiInternal() only leaves one pending for the inline element chunks (g_opener_taking_tags)
+    l_pctlf += cm_tei_elements_stack.top().pendingOpener();
+    cm_tei_elements_stack.top().setPendingOpener("");
+    if(l_pctlf.length() > 0) l_new_chunk->setFieldEdge(l_pctlf, M1Env::PCTLF_SIID);
     // from now on, we are inside (or just after) this chunk: no whitespace seen yet
     cm_tei_elements_stack.top().setSpacePending(false);
 

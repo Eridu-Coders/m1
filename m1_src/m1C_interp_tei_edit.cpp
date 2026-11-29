@@ -169,7 +169,9 @@ public:
             M1Store::Item_lv2* l_item = l_tei->myself();
 
             // a leading space before a block makes no sense --> not displayed (and therefore left untouched)
-            if(!l_first && l_inline) insertSeparator(l_item, TEIEdit::SepLeading, l_item->getField(M1Env::PCTLF_SIID));
+            // first child: only shown when not empty (opening bracket(s) glued to it, e.g. "(<name>X</name>)")
+            QString l_pctlf = l_item->getField(M1Env::PCTLF_SIID);
+            if(l_inline && (!l_first || l_pctlf.length() > 0)) insertSeparator(l_item, TEIEdit::SepLeading, l_pctlf);
             buildNode(l_tei);
             insertSeparator(l_item, TEIEdit::SepTrailing, l_item->getField(M1Env::PCTRT_SIID));
             l_first = false;

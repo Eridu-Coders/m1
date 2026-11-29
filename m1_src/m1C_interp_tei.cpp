@@ -64,7 +64,9 @@ QString M1MidPlane::TEI_Container::baseText(){
         // content; only PCTLF/PCTRT are allowed to introduce separators between chunks
         l_base_text = QString("%1").arg(l_base_text.replace(g_re_no_base, "")).trimmed();
 
-        if(!l_first) l_ret += l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID);
+        // first child: never a leading space (the importer does not set one) but possibly opening bracket(s)
+        // glued to it in the source, e.g. "(<name>X</name>) ..." --> PCTLF = "("
+        l_ret += l_first ? l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID).trimmed() : l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID);
         l_ret += l_base_text;
         l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID);
         l_first = false;
