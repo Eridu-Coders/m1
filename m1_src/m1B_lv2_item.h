@@ -2,6 +2,7 @@
 #define M1_LV2_STORE_H
 
 #include <set>
+#include <QStringList>
 
 #include "m1B_lv1_item.h"
 #include "m1B_store.h"
@@ -195,6 +196,9 @@ class Item_lv2 : public Item_lv1 {
 
         void unlinkEdge();
         void deleteEdge();
+        Item_lv2* getRingOwner_lv2() const;
+        int repairRingOrigins(QStringList& p_report);
+        static int repairAllRingOrigins(QStringList& p_report);
         bool isDead() const {return (flags() & M1Env::EDGE_DEAD) != 0;}
 
         Item_lv2* find_edge_generic(const SpecialItemID p_type_edge, const SpecialItemID p_type_target, bool p_special = false) const;

@@ -618,3 +618,98 @@ void M1Store::Item_lv2::deleteEdge(){
         this->getReciprocalEdge_lv2()->setFlag(M1Env::EDGE_DEAD);
     M1_FUNC_EXIT
 }
+
+/**
+ * @brief Find the item whose edge ring contains this edge, without trusting the origin fields of the edges in the ring
+ *
+ * The owner is the item (among the origins and targets of the edges of the ring) whose first edge pointer
+ * (ordinary or special) points into the ring.
+ *
+ * @return the ring owner, or nullptr if none could be found (corrupted ring)
+ */
+M1Store::Item_lv2* M1Store::Item_lv2::getRingOwner_lv2() const{
+    Q_ASSERT_X(this->isFullEdge() || this->isSimpleEdge(), "Item_lv2::getRingOwner_lv2()", "not an edge");
+
+    // ids of the edges of the ring (bounded walk, in case the ring is corrupted)
+    std::set<ItemID> l_ring;
+    QList<ItemID> l_candidates;
+    const Item_lv2* l_edge = this;
+    for(int l_i = 0; l_i < 1000000 && l_ring.count(l_edge->item_id()) == 0; l_i++){
+        l_ring.insert(l_edge->item_id());
+        if(l_edge->isFullEdge()){
+            l_candidates.append(l_edge->origin_item_id());
+            l_candidates.append(l_edge->target_item_id());
+        }
+        l_edge = l_edge->get_next_lv2();
+    }
+    // most likely first: the origin field of this edge
+    for(ItemID l_id : l_candidates){
+        if(l_id == G_VOID_ITEM_ID) continue;
+        Item_lv2* l_candidate = getExisting(l_id);
+        if(l_candidate == nullptr || !(l_candidate->isFullVertex() || l_candidate->isFullEdge())) continue;
+        if(l_ring.count(l_candidate->firstEdge_item_id()) > 0 || l_ring.count(l_candidate->firstEdgeSpecial_item_id()) > 0)
+            return l_candidate;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief Repair the full edges of the two rings of this item whose origin field is not this item
+ *
+ * (they were created by the drag & drop bug fixed 2026-11-30: spliced into the ring of the parent but with the row's vertex as origin).
+ * For each: origin := this item and, if it has a reciprocal, the target of the reciprocal := this item
+ * (the reciprocal is already in the right ring: the one of the target of the repaired edge).
+ *
+ * Must be called within an M1Store::Transaction
+ *
+ * @param p_report one line appended per repaired edge
+ * @return the number of repaired edges
+ */
+int M1Store::Item_lv2::repairRingOrigins(QStringList& p_report){
+    int l_count = 0;
+    for(ItemID l_first_id : {this->firstEdge_item_id(), this->firstEdgeSpecial_item_id()}){
+        if(l_first_id == G_VOID_ITEM_ID) continue;
+        Item_lv2* l_first = getExisting(l_first_id);
+        Item_lv2* l_edge = l_first;
+        int l_steps = 0;
+        do {
+            if(l_edge->isFullEdge() && l_edge->origin_item_id() != this->item_id()){
+                QString l_before = l_edge->dbgShort();
+                l_edge->setOrigin_lv1(this->item_id());
+                if(l_edge->hasReciprocal()){
+                    Item_lv2* l_reciprocal = l_edge->getReciprocalEdge_lv2();
+                    if(l_reciprocal->target_item_id() != this->item_id()){
+                        Item_lv2* l_old_target = l_reciprocal->getTarget_lv2();
+                        // setTarget_lv1() increments the incoming edge counter of the new target --> decrement the old one
+                        if(l_old_target != nullptr && (l_old_target->isFullVertex() || l_old_target->isFullEdge()))
+                            l_old_target->addIncomingEdges(-1);
+                        l_reciprocal->setTarget_lv1(this->item_id());
+                    }
+                }
+                p_report.append(QString("[%1] %2  ==>  %3").arg(l_edge->item_id()).arg(l_before).arg(l_edge->dbgShort()));
+                l_count++;
+            }
+            l_edge = l_edge->get_next_lv2();
+            l_steps++;
+        } while(l_edge->item_id() != l_first_id && l_steps < 1000000);
+    }
+    return l_count;
+}
+
+/**
+ * @brief repairRingOrigins() on every full vertex and full edge of the store
+ *
+ * Must be called within an M1Store::Transaction
+ *
+ * @param p_report one line appended per repaired edge
+ * @return the number of repaired edges
+ */
+int M1Store::Item_lv2::repairAllRingOrigins(QStringList& p_report){
+    int l_count = 0;
+    for(ItemID l_id = 0; l_id < M1Store::StorageStatic::nextItemId(); l_id++){
+        Item_lv2* l_item = getExisting(l_id);
+        if(l_item == nullptr || !(l_item->isFullVertex() || l_item->isFullEdge())) continue;
+        l_count += l_item->repairRingOrigins(p_report);
+    }
+    return l_count;
+}

@@ -327,7 +327,8 @@ QString M1Store::Item_lv2::dbgShort(int p_depth){
         QString l_origin_dbg = l_origin == nullptr ? "<no origin>" : l_origin->dbgShort(p_depth + 1);
         QString l_target_dbg = l_target == nullptr ? "<no target>" : l_target->dbgShort(p_depth + 1);
 
-        return QString("EDGE {%2}--[%1]-->{%3}")
+        // deleted (EDGE_DEAD) edges are shown as "----" instead of "EDGE"
+        return QString(isDead() ? "----" : "EDGE") + QString(" {%2}--[%1]-->{%3}")
             .arg(dbgTypeShort())
             .arg(l_origin_dbg)
             .arg(l_target_dbg);

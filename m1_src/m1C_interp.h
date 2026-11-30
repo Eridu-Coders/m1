@@ -600,6 +600,24 @@ public slots:
  * @brief Interp for lexicon entries (LEXEY): dictionary-like display (headword, category, language, numbered senses) and
  * edit form (label, senses (LXSNS) text; senses can be added at the bottom of the list or deleted, with renumbering)
  */
+/**
+ * @brief Interp for lexicon folders (LEXFL): category label + [folder label] + (entry count) in the tree,
+ * table of the entries in key order in the HTML
+ */
+class LexiconFolderInterp : public Interp{
+    Q_OBJECT
+private:
+    QList<M1Store::Item_lv2*> entries() const;
+public:
+    static LexiconFolderInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
+    static QString categoryLabel(const QString& p_folder_label);
+
+    LexiconFolderInterp(M1Store::Item_lv2* p_myself);
+    virtual QString className() {return "LexiconFolderInterp";}
+    virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
+    virtual QString getHtmlVirtual();
+};
+
 class LexiconEntryInterp : public Interp{
     Q_OBJECT
 private:

@@ -465,8 +465,8 @@ public:
         m_ui_font_size = document()->defaultFont().pointSizeF();
         applyFontSize(M1Store::StorageStatic::teiEditorFontSize());
         rebuild();
-        // "Chunks" option: underlines follow the edits (new text inherits the chunk format)
-        connect(document(), &QTextDocument::contentsChanged, this, [this](){ if(m_show_chunks) updateChunkUnderlines(); });
+        // "Chunks" / "Terms/Names" options: the extra selections follow the edits (new text inherits the chunk format)
+        connect(document(), &QTextDocument::contentsChanged, this, [this](){ if(m_show_chunks || !m_show_names_terms) updateExtraSelections(); });
     }
 
 public slots:
@@ -504,7 +504,14 @@ public slots:
     void setShowChunks(bool p_show){
         if(p_show == m_show_chunks) return;
         m_show_chunks = p_show;
-        updateChunkUnderlines();
+        updateExtraSelections();
+    }
+
+    /// "Terms/Names" option: pink / purple backgrounds of the <name> / <term> chunks (display only, the document itself is not changed)
+    void setShowNamesTerms(bool p_show){
+        if(p_show == m_show_names_terms) return;
+        m_show_names_terms = p_show;
+        updateExtraSelections();
     }
 
     /**
@@ -1235,12 +1242,27 @@ private:
     }
 
     /**
-     * @brief "Chunks" option: each run of text belonging to a boxable inline chunk is underlined in the color
-     * of its innermost chunk. Done with extra selections (not char formats) --> the document, its undo
-     * history and its modified state are untouched. Nested chunks only show the innermost one
+     * @brief Display options, done with extra selections (not char formats) --> the document, its undo
+     * history and its modified state are untouched:
+     * - "Terms/Names" unticked: the background of the <name> / <term> runs (the only chunks with a background in
+     *   their char format) is overlaid with the editor background (white)
+     * - "Chunks": each run of text belonging to a boxable inline chunk is underlined in the color
+     *   of its innermost chunk. Nested chunks only show the innermost one
      */
-    void updateChunkUnderlines(){
+    void updateExtraSelections(){
         QList<QTextEdit::ExtraSelection> l_selections;
+        if(!m_show_names_terms)
+            for(QTextBlock l_block = document()->begin(); l_block.isValid(); l_block = l_block.next())
+                for(QTextBlock::iterator l_it = l_block.begin(); !l_it.atEnd(); ++l_it){
+                    QTextFragment l_frag = l_it.fragment();
+                    if(!l_frag.isValid() || !l_frag.charFormat().hasProperty(QTextFormat::BackgroundBrush)) continue;
+                    QTextEdit::ExtraSelection l_sel;
+                    l_sel.cursor = QTextCursor(document());
+                    l_sel.cursor.setPosition(l_frag.position());
+                    l_sel.cursor.setPosition(l_frag.position() + l_frag.length(), QTextCursor::KeepAnchor);
+                    l_sel.format.setBackground(Qt::white);
+                    l_selections.append(l_sel);
+                }
         if(m_show_chunks){
             QString l_key; int l_rs = 0, l_re = 0;
             auto l_flush = [&](){
@@ -1273,6 +1295,7 @@ private:
 
     M1Store::Item_lv2* m_root_item;
     bool m_show_chunks = false;         ///< "Chunks" option (chunk underlines)
+    bool m_show_names_terms = true;     ///< "Terms/Names" option (<name> / <term> backgrounds)
     qreal m_ui_font_size = 0;           ///< default font size from the UI style (used when the setting is 0)
     std::shared_ptr<Interp> m_root;     ///< keeps the root Interp alive while the editor exists
     TEI_NoteMarkerHandler* m_note_handler;
@@ -1321,8 +1344,9 @@ void TEI_TextEdit::openNoteEditor(M1Env::ItemID p_note){
     M1Store::Item_lv2* l_note = M1Store::Item_lv2::getExisting(p_note);
     TEI_NoteDialog l_dialog(l_note, this);
     connect(l_dialog.editor(), &TEI_TextEdit::graphUpdated, this, &TEI_TextEdit::noteSaved);
-    // "Chunks" option inherited from the calling editor (state at the time the pop-up opens)
+    // "Chunks" / "Terms/Names" options inherited from the calling editor (state at the time the pop-up opens)
     l_dialog.editor()->setShowChunks(m_show_chunks);
+    l_dialog.editor()->setShowNamesTerms(m_show_names_terms);
     l_dialog.exec();
 }
 
@@ -1366,6 +1390,10 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
     QCheckBox* l_chunks = new QCheckBox("Chunks", l_bar);
     l_chunks->setToolTip("Underline the inline chunks in colors according to their type (display only)");
     l_bar_layout->addWidget(l_chunks);
+    QCheckBox* l_names_terms = new QCheckBox("Terms/Names", l_bar);
+    l_names_terms->setChecked(true);
+    l_names_terms->setToolTip("Pink / purple background of the <name> / <term> chunks (display only)");
+    l_bar_layout->addWidget(l_names_terms);
     l_bar_layout->addWidget(new QLabel("Font size:", l_bar));
     l_bar_layout->addWidget(l_font_size);
     l_layout->addWidget(l_bar);
@@ -1375,6 +1403,7 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
 
     QObject::connect(l_save, &QPushButton::clicked, l_edit, &TEI_TextEdit::saveToGraph);
     QObject::connect(l_chunks, &QCheckBox::toggled, l_edit, &TEI_TextEdit::setShowChunks);
+    QObject::connect(l_names_terms, &QCheckBox::toggled, l_edit, &TEI_TextEdit::setShowNamesTerms);
     QObject::connect(l_new_quote, &QToolButton::clicked, l_edit, &TEI_TextEdit::newQuote);
     QObject::connect(l_new_hi, &QToolButton::clicked, l_edit, &TEI_TextEdit::newHi);
     // nodes added / moved: tree rows must be re-created (the Interps of the changed containers were reset by the editor)

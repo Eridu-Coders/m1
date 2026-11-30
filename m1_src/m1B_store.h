@@ -169,6 +169,7 @@ namespace M1Store{
 
         /// get the current version number
         static unsigned int currentVersion(){return cm_current_version;}
+        static ItemID nextItemId(){return cm_next_item;}      ///< excluded upper bound of the ItemIDs in use
 
         static QList<SpecialItem*>& getSelectableEdgeTypes();
         static QList<SpecialItem*>& getSelectableVertexTypes();

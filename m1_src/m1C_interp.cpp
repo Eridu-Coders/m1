@@ -84,6 +84,7 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             else if((l_interp_raw = WfWUnit::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = PersonInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = LexiconEntryInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = LexiconFolderInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = ContactIdInterp::getOneIfMatch(p_myself)) != nullptr) break; // before UrlInterp (URL contact IDs are also URLNK)
             else if((l_interp_raw = UrlInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = OccurInterp::getOneIfMatch(p_myself)) != nullptr) break;

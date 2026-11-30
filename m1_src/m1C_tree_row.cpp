@@ -441,11 +441,24 @@ void M1UI::TreeRow::dropEvent(QDropEvent *p_event){
         l_item_from->linkTo(l_item_to, m_td_parent->newEdgeType()->specialId());
     }
     else{
-        M1Store::Item_lv2* l_item_from = this->where_to_go();
+        // the new edge is inserted into the edge ring that m_edge belongs to --> its origin must be the owner of that ring
+        // (the parent of this row), not where_to_go() (the vertex of this row = target of m_edge). Otherwise the new edge
+        // is spliced into the parent's ring while its origin field, and the target of its reciprocal, are this row's vertex.
+        // The ring owner is determined from the ring itself, not from m_edge's origin field (which may be corrupted)
+        M1Store::Item_lv2* l_item_from = m_edge->getRingOwner_lv2();
+        if(l_item_from == nullptr){
+            qCDebug(g_cat_interp_drag) << "Drop aborted: cannot determine the owner of the ring of" << m_edge->dbgShort();
+            m_drag_top = false;
+            m_drag_bottom = false;
+            return;
+        }
         qCDebug(g_cat_interp_drag) << QString("Creating edge of type") << m_td_parent->newEdgeType()->mnemonic() <<
             " From " << l_item_from->dbgShort() << " to " << l_item_to->dbgShort();
         if(m_drag_bottom)
             l_item_from->linkTo(l_item_to, m_td_parent->newEdgeType()->specialId(), m_edge, false);
+        else if(m_edge->item_id() == l_item_from->firstEdge_item_id() || m_edge->item_id() == l_item_from->firstEdgeSpecial_item_id())
+            // above the first edge of the ring: "below the previous one" would put the new edge at the bottom of the ring
+            l_item_from->linkTo(l_item_to, m_td_parent->newEdgeType()->specialId(), nullptr, true);
         else
             l_item_from->linkTo(l_item_to, m_td_parent->newEdgeType()->specialId(), m_edge->get_previous_lv2(), false);
     }

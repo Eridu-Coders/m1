@@ -47,6 +47,7 @@ int main(int argc, char *argv[])
         // ("load-tei-2,q", "Load a TEI file - Plato Perseus Style - with EMBEDDED <w> tags")
         // ("load-tei-3,p", "Load a TEI file - Plato Perseus Style - with SEPARATE <w> tags")
         ("reset,r", "Reset (empty) storage")
+        ("repair-edge-origins", "Repair the full edges whose origin is not the owner of the ring they are in (drag & drop bug of 2026-11-30), then exit")
         ("archive-selftest", po::value<std::string>(), "(developer, on a COPY of the storage only) archive log crash test: 'crash', then 'check'; rollback test: 'rollback', then 'rbcheck'")
         // ("qmljsdebugger", po::value<std::vector<std::string>>(&l_fuck), "Fuck")
         ;
@@ -127,6 +128,18 @@ int main(int argc, char *argv[])
 
     // bulk imports are not logged: if one crashes, recovery returns to the state before it.
     // A new snapshot (including the imported data) is taken at the end (Archive::resume())
+    if(l_program_options_vm.count("repair-edge-origins")){
+        QStringList l_report;
+        int l_count;
+        {
+            M1Store::Transaction l_archive_tx("Repair of edge origins");
+            l_count = M1Store::Item_lv2::repairAllRingOrigins(l_report);
+        }
+        for(const QString& l_line : l_report) std::cout << l_line.toStdString() << std::endl;
+        std::cout << l_count << " edge(s) repaired" << std::endl;
+        M1Store::StorageStatic::storeShutDown();
+        return 0;
+    }
     if(l_program_options_vm.count("archive-selftest"))
         return M1Store::Archive::selfTest(QString::fromStdString(l_program_options_vm["archive-selftest"].as<std::string>()));
 

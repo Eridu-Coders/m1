@@ -1281,16 +1281,16 @@ QString M1MidPlane::PersonInterp::namesText(const M1Store::Item_lv2* p_person){
 }
 
 /**
- * @brief First, middle and last names of a Person node (the "short" form fields); its label if they are all empty
+ * @brief First and last names of a Person node (middle names hidden); its label if they are both empty
  *
- * Used where a Person is referred to by name only (e.g. text authors, see TextInterp::authorText())
+ * Used where a Person is referred to by name only (text and work authors, see TextInterp::authorText())
  *
  * @param p_person the Person node
  * @return the name
  */
 QString M1MidPlane::PersonInterp::shortName(const M1Store::Item_lv2* p_person){
     QStringList l_parts;
-    for(const M1Env::SpecialItemID l_field : {M1Env::PERS_FIRST_NAME_SIID, M1Env::PERS_MIDDLE_NAME_SIID, M1Env::PERS_LAST_NAME_SIID}){
+    for(const M1Env::SpecialItemID l_field : {M1Env::PERS_FIRST_NAME_SIID, M1Env::PERS_LAST_NAME_SIID}){
         QString l_val = p_person->getField(l_field);
         if(l_val.length() > 0) l_parts.append(l_val);
     }
@@ -1926,4 +1926,114 @@ void M1MidPlane::LexiconEntryInterp::delete_sense(M1Store::Item_lv2* p_edge){
 
     populateSenses();
     refreshTree();
+}
+
+/** --------------------------------------------------------------- LexiconFolderInterp ---------------------------------
+ * @brief LexiconFolderInterp::getOneIfMatch: full vertices of type LEXFL
+ */
+M1MidPlane::LexiconFolderInterp* M1MidPlane::LexiconFolderInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a LexiconFolderInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::LexiconFolderInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::LEXICON_FOLDR_SIID))
+        l_ret = new LexiconFolderInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+M1MidPlane::LexiconFolderInterp::LexiconFolderInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+
+/**
+ * @brief full category label of a lexicon folder, from its label ("terms", "name-<type>"), as given in "XML_TEI conventions.pdf"
+ * ("terms" has no label there --> "Terms")
+ *
+ * @param p_folder_label the folder label
+ * @return the category label (the folder label itself if unknown)
+ */
+QString M1MidPlane::LexiconFolderInterp::categoryLabel(const QString& p_folder_label){
+    static const QMap<QString, QString> ls_labels = {
+        {"terms",         "Terms"},
+        {"name-place",    "Places and Physical Features"},
+        {"name-deity",    "Deities, Heroes, and Celebrities"},
+        {"name-artifact", "Artifacts and Buildings"},
+        {"name-event",    "Historical Events"},
+        {"name-ruler",    "Rulers, Dynasties, and officials"},
+        {"name-people",   "Peoples, Ethnic Groups, and Organizations"},
+        {"name-source",   "Primary Sources"},
+        {"name-prophet",  "Prophets and Religious-Philosophical Figures"},
+        {"name-scholar",  "Scholars"}};
+    return ls_labels.value(p_folder_label, p_folder_label);
+}
+
+/**
+ * @brief the entries (LEXEY) of this folder (live OWNS edges), ordered by key (NMTMK, case-insensitive, locale-aware)
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::LexiconFolderInterp::entries() const{
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID))
+            l_ret.append(l_it.at()->getTarget_lv2());
+    std::stable_sort(l_ret.begin(), l_ret.end(), [](M1Store::Item_lv2* p_a, M1Store::Item_lv2* p_b){
+        return QString::localeAwareCompare(p_a->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toLower(),
+                                           p_b->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toLower()) < 0;
+    });
+    return l_ret;
+}
+
+/**
+ * @brief "<category label> [<folder label>] (<entry count>)"
+ */
+QString M1MidPlane::LexiconFolderInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    int l_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID))
+            l_count++;
+    QString l_label(m_myself->text());
+    return QString("%1 [%2] (%3)").arg(categoryLabel(l_label)).arg(l_label).arg(l_count);
+}
+
+/**
+ * @brief table of the entries in key order: label without its "[category]" prefix, occurrence count,
+ * first 10 words of the first sense
+ */
+QString M1MidPlane::LexiconFolderInterp::getHtmlVirtual(){
+    static const QRegularExpression ls_re_prefix(R"(^\s*\[[^\]]*\]\s*)");
+    static const QRegularExpression ls_re_space(R"(\s+)");
+    QString l_label(m_myself->text());
+    QList<M1Store::Item_lv2*> l_entries = entries();
+
+    QString l_html = QString("<h2>%1</h2>\n<p style=\"color: #555;\">[%2] — %3 entr%4</p>\n")
+                         .arg(categoryLabel(l_label).toHtmlEscaped()).arg(l_label.toHtmlEscaped())
+                         .arg(l_entries.size()).arg(l_entries.size() == 1 ? "y" : "ies");
+    if(l_entries.isEmpty()) return l_html;
+
+    l_html += "<table style=\"border-collapse: collapse;\">\n"
+              "<tr><th style=\"text-align: left; padding: 0.2em 0.6em;\">Entry</th>"
+              "<th style=\"text-align: right; padding: 0.2em 0.6em;\">Occ.</th>"
+              "<th style=\"text-align: left; padding: 0.2em 0.6em;\">Definition</th></tr>\n";
+    for(M1Store::Item_lv2* l_entry : l_entries){
+        // occurrence count and first sense
+        int l_occur_count = 0;
+        M1Store::Item_lv2* l_first_sense = nullptr;
+        for(M1Store::Item_lv2_iterator l_it = l_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
+            if(!l_it.at()->isFullEdge() || l_it.at()->isDead()) continue;
+            if(l_it.at()->isOfType(M1Env::LEXICON_OOCUR_DOWN_SIID)) l_occur_count++;
+            else if(l_first_sense == nullptr && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID))
+                l_first_sense = l_it.at()->getTarget_lv2();
+        }
+        QString l_sense_start;
+        if(l_first_sense != nullptr){
+            QStringList l_words = QString(l_first_sense->text()).split(ls_re_space, Qt::SkipEmptyParts);
+            l_sense_start = QStringList(l_words.mid(0, 10)).join(" ") + (l_words.size() > 10 ? " …" : "");
+        }
+        l_html += QString("<tr><td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%1</td>"
+                          "<td style=\"padding: 0.2em 0.6em; vertical-align: top; text-align: right;\">%2</td>"
+                          "<td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%3</td></tr>\n")
+                      .arg(QString(l_entry->text()).remove(ls_re_prefix).toHtmlEscaped())
+                      .arg(l_occur_count)
+                      .arg(l_sense_start.toHtmlEscaped());
+    }
+    l_html += "</table>\n";
+    return l_html;
 }
