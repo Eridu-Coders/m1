@@ -114,9 +114,8 @@ namespace M1Store{
 
         static void setConstants();
         static void loadIcons();
-        static void version_0_to_1();
-        // static void version_1_to_2();
-        // static void version_2_to_3();
+        static void initBaseGraph();
+        static void upgradeGraph();
 
         static void dbgUtilDump();
         static void dbgStringDump();

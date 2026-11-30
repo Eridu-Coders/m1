@@ -5,6 +5,7 @@ __author__ = 'fi11222'
 
 import re
 import json
+import sys
 
 # downloaded from https://universaldependencies.org/u/feat/index.html and formated with dnl_morph_attr.py
 g_attr_values = [
@@ -389,192 +390,201 @@ g_nlp_tag_list = [
 ]
 
 g_special_vertices = [
-    # [l_mnemo, l_label, l_flags, l_icon_path, l_pseudo_constant,
+    # [l_version, l_mnemo, l_label, l_flags, l_icon_path, l_pseudo_constant,
     #  (reciprocal: l_mnemo_r, l_label_r, l_flags_r, l_icon_path_r, l_pseudo_constant_r) or None, l_comment]
     # l_label --> M1Store::SpecialItem::m_label (max SPECIAL_ITEM_LABEL_LEN - 1 = 38 UTF-8 bytes)
     # Edge type pairs
     # --------------------------- OWNS / BLNGS ---------------------------
-    ['OWNS_', 'Owns',                      ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                            'SI_IS_SELECTABLE'],                        'OWNS_ICON_PATH',             'OWNS_SIID',
-    ('BLNGS', 'Belongs to',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                            'SI_INSERT_AT_TOP', 'SI_IS_SELECTABLE'],    'BLNGS_ICON_PATH',            'BLNGS_SIID'),                     'Special Vertex ID (Edge type) of ownership edges'],
+    [1, 'OWNS_', 'Owns',                      ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'OWNS_ICON_PATH',             'OWNS_SIID',
+       ('BLNGS', 'Belongs to',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_INSERT_AT_TOP', 'SI_IS_SELECTABLE'],    'BLNGS_ICON_PATH',            'BLNGS_SIID'),                     'Special Vertex ID (Edge type) of ownership edges'],
     # --------------------------- ISA / ITO ---------------------------
-    ['_ISA_', 'Is a',                      ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                            'SI_IS_SPECIAL_EDGE', 'SI_IS_SELECTABLE'],  'ISA_ICON_PATH',              'ISA_SIID',
-    ('_ITO_', 'Type of',                   ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                            'SI_IS_SELECTABLE'],                        'ITO_ICON_PATH',              'ITO_SIID'),                       'Special Vertex ID (Edge type) of type edges'],
+    [1, '_ISA_', 'Is a',                      ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SPECIAL_EDGE', 'SI_IS_SELECTABLE'],  'ISA_ICON_PATH',              'ISA_SIID',
+       ('_ITO_', 'Type of',                   ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'ITO_ICON_PATH',              'ITO_SIID'),                       'Special Vertex ID (Edge type) of type edges'],
     # --------------------------- WROTE / WRTBY ---------------------------
-    ['WROTE', 'Wrote',                     ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WROTE_ICON_PATH',      'TEXT_WROTE_SIID',
-    ('WRTBY', 'Written by',                ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WRITTEN_BY_ICON_PATH', 'TEXT_WRITTEN_BY_SIID'),            'Special Vertex ID (Edge type) wrote / written by'],
+    [1, 'WROTE', 'Wrote',                     ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WROTE_ICON_PATH',      'TEXT_WROTE_SIID',
+       ('WRTBY', 'Written by',                ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WRITTEN_BY_ICON_PATH', 'TEXT_WRITTEN_BY_SIID'),            'Special Vertex ID (Edge type) wrote / written by'],
     # --------------------------- WROTE / WRTBY ---------------------------
-    ['EQV_1', 'Equivalent (1)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_1_SIID',
-    ('EQV_2', 'Equivalent (2)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_2_SIID'),               'Special Vertex ID (Edge type) equivalence relation'],
+    [1, 'EQV_1', 'Equivalent (1)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_1_SIID',
+       ('EQV_2', 'Equivalent (2)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_2_SIID'),               'Special Vertex ID (Edge type) equivalence relation'],
     # --------------------------- DS from / to ----------------------------
-    ['DTSDN', 'Data source from',          ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_FROM_SIID',
-    ('DTSUP', 'Data source to',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_TO_SIID'),             'Special Vertex ID (Edge type) DS from / to'],
+    [1, 'DTSDN', 'Data source from',          ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_FROM_SIID',
+       ('DTSUP', 'Data source to',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_TO_SIID'),             'Special Vertex ID (Edge type) DS from / to'],
+    # --------------------------- DS from / to ----------------------------
+    [1, 'OCCLX', 'Lex entry to Occurrence',   ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'LEXICON_OOCUR_ICON_PATH',   'LEXICON_OOCUR_DOWN_SIID',
+       ('OCCLY', 'Occurrence to Lex entry',   ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'LEXICON_OOCUR_ICON_PATH',   'LEXICON_OOCUR_UP_SIID'),           'Special Vertex ID (Edge type) Lexicon Occurrences'],
     # --------------------------- HS2OB / OC2HB ---------------------------
-    ['C2OBG', 'Chunk to occurrence begin', 'SI_IS_TYPE',                               'TW_SECTION_2_OCC_BEGIN_ICON_PATH', 'TW_CHUNK_2_OCC_BEGIN_SIID',
-    ('O2CBG', 'Occurrence to chunk begin', 'SI_IS_TYPE',                               'TW_SECTION_2_OCC_BEGIN_ICON_PATH', 'TW_OCC_2_CHUNK_BEGIN_SIID'), 'Special Vertex ID (Edge type) begin chunk + reciprocal'],
+    [1, 'C2OBG', 'Chunk to occurrence begin', 'SI_IS_TYPE',                               'TW_SECTION_2_OCC_BEGIN_ICON_PATH', 'TW_CHUNK_2_OCC_BEGIN_SIID',
+       ('O2CBG', 'Occurrence to chunk begin', 'SI_IS_TYPE',                               'TW_SECTION_2_OCC_BEGIN_ICON_PATH', 'TW_OCC_2_CHUNK_BEGIN_SIID'), 'Special Vertex ID (Edge type) begin chunk + reciprocal'],
     # --------------------------- HS2OE / OC2HE ---------------------------
-    ['C2OEN', 'Chunk to occurrence end',   'SI_IS_TYPE',                               'TW_SECTION_2_OCC_END_ICON_PATH',   'TW_CHUNK_2_OCC_END_SIID',
-    ('O2CEN', 'Occurrence to chunk end',   'SI_IS_TYPE',                               'TW_SECTION_2_OCC_END_ICON_PATH',   'TW_OCC_2_CHUNK_END_SIID'),   'Special Vertex ID (Edge type) end chunk + reciprocal'],
+    [1, 'C2OEN', 'Chunk to occurrence end',   'SI_IS_TYPE',                               'TW_SECTION_2_OCC_END_ICON_PATH',   'TW_CHUNK_2_OCC_END_SIID',
+       ('O2CEN', 'Occurrence to chunk end',   'SI_IS_TYPE',                               'TW_SECTION_2_OCC_END_ICON_PATH',   'TW_OCC_2_CHUNK_END_SIID'),   'Special Vertex ID (Edge type) end chunk + reciprocal'],
     # ---------------------------------------------------------------------
     # Edge-less vertex types
-    ['FOLDR', 'Folder',                    ['SI_IS_TYPE', 'SI_IS_SELECTABLE'],          'FOLDER_ICON_PATH',           'FOLDER_SIID', None,               'Special Vertex ID (Vertex type) of folders (ordinary vertices with no special role)'],
-    ['WFORM', 'Word form',                 'SI_IS_TYPE | SI_IS_ICON_TYPE',              'WFORM_ICON_PATH',           'WFORM_SIID', None,                 'Special Vertex ID (Vertex type) of word form vertices'],
-    ['URLNK', 'URL link',                  'SI_IS_TYPE',                                'TEXT_URL_LINK_ICON_PATH',   'TEXT_URL_LINK_SIID', None,         'Special Vertex ID (Vertex type) Url link'],
+    [1, 'FOLDR', 'Folder',                    ['SI_IS_TYPE', 'SI_IS_SELECTABLE'],          'FOLDER_ICON_PATH',           'FOLDER_SIID', None,               'Special Vertex ID (Vertex type) of folders (ordinary vertices with no special role)'],
+    [1, 'WFORM', 'Word form',                 'SI_IS_TYPE | SI_IS_ICON_TYPE',              'WFORM_ICON_PATH',           'WFORM_SIID', None,                 'Special Vertex ID (Vertex type) of word form vertices'],
+    [1, 'URLNK', 'URL link',                  'SI_IS_TYPE',                                'TEXT_URL_LINK_ICON_PATH',   'TEXT_URL_LINK_SIID', None,         'Special Vertex ID (Vertex type) Url link'],
     # Edge types
-    ['AUTO_', 'Auto edge',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'AUTO_ICON_PATH',             'AUTO_SIID', None,                 'Special Vertex ID (Edge type) of AUTO edges'],
-    ['OCCUR', 'Occurrence',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                            'SI_IS_SPECIAL_EDGE'],                      'OCCURRENCE_ICON_PATH',      'OCCUR_SIID', None,                 'Special Vertex ID (Edge type) of form occurrence edges'],
-    ['OCCIN', 'Occurs in',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE',],             'OCCURRENCE_ICON_PATH',      'OCCURS_IN_SIID', None,             'Special Vertex ID (Edge type) of form to point of occurrence edges'],
+    [1, 'AUTO_', 'Auto edge',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'AUTO_ICON_PATH',             'AUTO_SIID', None,                 'Special Vertex ID (Edge type) of AUTO edges'],
+    [1, 'OCCUR', 'Occurrence',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SPECIAL_EDGE'],                      'OCCURRENCE_ICON_PATH',      'OCCUR_SIID', None,                 'Special Vertex ID (Edge type) of form occurrence edges'],
+    [1, 'OCCIN', 'Occurs in',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE',],             'OCCURRENCE_ICON_PATH',      'OCCURS_IN_SIID', None,             'Special Vertex ID (Edge type) of form to point of occurrence edges'],
     # Fields
-    ['SLKNM', 'Sloka number',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_SLOKA_NUMBER_SIID', None,     'sloka number field'],
-    ['CHPNM', 'Chapter number',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_CHAP_NUMBER_SIID', None,      'chapter number field'],
-    ['LFGRM', 'Lexicon form grammar',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_LEXICON_GRAMMAR_SIID', None,  'Lexicon form Grammatical analysis'],
-    ['TXVRT', 'Text version type',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_VER_TYPE_SIID', None,         'text version type: (G)round/(T)ranaslation'],
-    ['TXATL', 'Alternate title',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_ALT_TITLE_SIID', None,        'alternate text title'],
-    ['TXSBT', 'Subtitle',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_SUB_TITLE_SIID', None,        'text subtitle'],
-    ['CAPTL', 'Capitalization',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'CAPTL_SIID', None,                 'Occurrence field capitalization flag'],
-    ['PCTLF', 'Left punctuation',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PCTLF_SIID', None,                 'Occurrence field left punctuation'],
-    ['PCTRT', 'Right punctuation',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PCTRT_SIID', None,                 'Occurrence field right punctuation'],
-    ['MKPLF', 'Left markup',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'MKPLF_SIID', None,                 'Occurrence field markup left'],
-    ['MKPRT', 'Right markup',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'MKPRT_SIID', None,                 'Occurrence field markup right'],
-    ['STPOS', 'Sentence position',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'STPOS_SIID', None,                 'Occurrence field sentence position'],
-    ['HLCLR', 'Highlight color',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'HLCLR_SIID', None,                 'Color of text highlight category'],
-    ['TRSLW', 'Word transliteration',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WORD_TRANSLIT_SIID', None,    'Gita transliteration field'],
-    ['DCTRF', 'Dictionary reference',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WORD_DICT_REF_SIID', None,    'Gita dictionary ref. field'],
-    ['TRSLF', 'WfW transliteration',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_TRANSLIT_SIID', None,     'Gita transliteration field'],
-    ['WFTRN', 'WfW translation',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_TRANSLAT_SIID', None,     'WfW unit Translation field'],
-    ['WFPOS', 'WfW POS tag',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_POS_SIID', None,          'WfW form POS tag'],
-    ['WFGRM', 'WfW grammatical analysis',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_GRM_SIID', None,          'WfW form Grammatical analysis'],
-    ['TXLNG', 'Text language',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_LANGUAGE_SIID', None,         'TEI @xml:lang text language field'],
-    ['TEXID', 'TEI @xml:id',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_XMLID_ATTR_SIID', None,        'TEI @xml:id attribute irrespective of tag'],
-    ['TETYP', 'TEI @type',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TYPE_ATTR_SIID', None,         'TEI @type attribute'],
-    ['TEINA', 'TEI @n',                    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_N_ATTR_SIID', None,            'TEI @n attribute'],
-    ['TERND', 'TEI @rend',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_REND_ATTR_SIID', None,         'TEI @rend attribute (for <hi>)'],
-    ['TEPCL', 'TEI @place',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_PLACE_ATTR_SIID', None,        'TEI @place attribute (for <note>)'],
-    ['TELNG', 'TEI @xml:lang',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LANG_ATTR_SIID', None,         'TEI @xml:lang attribute'],
-    ['TEWHN', 'TEI @when',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_WHEN_ATTR_SIID', None,         'TEI @when attribute (for <date>)'],
-    ['TEUNT', 'TEI @unit',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_UNIT_ATTR_SIID', None,         'TEI @unit attribute (for <citedRange>, <biblScope>)'],
-    ['TETGT', 'TEI @target',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TARGET_ATTR_SIID', None,       'TEI @target attribute (for <ref>)'],
-    ['TEREF', 'TEI @ref',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_REF_ATTR_SIID', None,          'TEI @ref attribute irrespective of tag'],
-    ['TELVL', 'TEI @level',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LEVEL_ATTR_SIID', None,        'TEI @level attribute (for <title>)'],
-    ['NMTMK', 'TEI name/term key',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_NAME_TERM_KEY_SIID', None,     'TEI <name>/<author>/<term> key (@xml:id, or @ref without leading #)'],
-    ['TETAG', 'TEI tag name',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TAG_NAME_SIID', None,          'TEI tag name (for mult-tag nodes like TXTCK)'],
-    ['TETBR', 'TEI table row count',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TABLE_ROWS_SIID', None,        'TEI table row count'],
-    ['TETBC', 'TEI table column count',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TABLE_COLS_SIID', None,        'TEI table column count'],
-    ['TERRL', 'TEI table row role',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_ROW_ROLE_SIID', None,          'TEI table row role'],
-    ['TEGRP', 'TEI graphic path',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_GRAPHIC_SIID', None,           'TEI <graphic> path'],
-    ['TELTP', 'TEI list type',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LIST_TYPE_SIID', None,         'TEI <list> type'],
+    [1, 'SLKNM', 'Sloka number',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_SLOKA_NUMBER_SIID', None,     'sloka number field'],
+    [1, 'CHPNM', 'Chapter number',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_CHAP_NUMBER_SIID', None,      'chapter number field'],
+    [1, 'LFGRM', 'Lexicon form grammar',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_LEXICON_GRAMMAR_SIID', None,  'Lexicon form Grammatical analysis'],
+    [1, 'TXVRT', 'Text version type',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_VER_TYPE_SIID', None,         'text version type: (G)round/(T)ranaslation'],
+    [1, 'TXATL', 'Alternate title',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_ALT_TITLE_SIID', None,        'alternate text title'],
+    [1, 'TXSBT', 'Subtitle',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_SUB_TITLE_SIID', None,        'text subtitle'],
+    [1, 'CAPTL', 'Capitalization',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'CAPTL_SIID', None,                 'Occurrence field capitalization flag'],
+    [1, 'PCTLF', 'Left punctuation',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PCTLF_SIID', None,                 'Occurrence field left punctuation'],
+    [1, 'PCTRT', 'Right punctuation',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PCTRT_SIID', None,                 'Occurrence field right punctuation'],
+    [1, 'MKPLF', 'Left markup',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'MKPLF_SIID', None,                 'Occurrence field markup left'],
+    [1, 'MKPRT', 'Right markup',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'MKPRT_SIID', None,                 'Occurrence field markup right'],
+    [1, 'STPOS', 'Sentence position',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'STPOS_SIID', None,                 'Occurrence field sentence position'],
+    [1, 'HLCLR', 'Highlight color',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'HLCLR_SIID', None,                 'Color of text highlight category'],
+    [1, 'TRSLW', 'Word transliteration',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WORD_TRANSLIT_SIID', None,    'Gita transliteration field'],
+    [1, 'DCTRF', 'Dictionary reference',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WORD_DICT_REF_SIID', None,    'Gita dictionary ref. field'],
+    [1, 'TRSLF', 'WfW transliteration',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_TRANSLIT_SIID', None,     'Gita transliteration field'],
+    [1, 'WFTRN', 'WfW translation',           ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_TRANSLAT_SIID', None,     'WfW unit Translation field'],
+    [1, 'WFPOS', 'WfW POS tag',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_POS_SIID', None,          'WfW form POS tag'],
+    [1, 'WFGRM', 'WfW grammatical analysis',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_WFW_GRM_SIID', None,          'WfW form Grammatical analysis'],
+    [1, 'TXLNG', 'Text language',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_LANGUAGE_SIID', None,         'TEI @xml:lang text language field'],
+    [1, 'TEXID', 'TEI @xml:id',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_XMLID_ATTR_SIID', None,        'TEI @xml:id attribute irrespective of tag'],
+    [1, 'TETYP', 'TEI @type',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TYPE_ATTR_SIID', None,         'TEI @type attribute'],
+    [1, 'TEINA', 'TEI @n',                    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_N_ATTR_SIID', None,            'TEI @n attribute'],
+    [1, 'TERND', 'TEI @rend',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_REND_ATTR_SIID', None,         'TEI @rend attribute (for <hi>)'],
+    [1, 'TEPCL', 'TEI @place',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_PLACE_ATTR_SIID', None,        'TEI @place attribute (for <note>)'],
+    [1, 'TELNG', 'TEI @xml:lang',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LANG_ATTR_SIID', None,         'TEI @xml:lang attribute'],
+    [1, 'TEWHN', 'TEI @when',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_WHEN_ATTR_SIID', None,         'TEI @when attribute (for <date>)'],
+    [1, 'TEUNT', 'TEI @unit',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_UNIT_ATTR_SIID', None,         'TEI @unit attribute (for <citedRange>, <biblScope>)'],
+    [1, 'TETGT', 'TEI @target',               ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TARGET_ATTR_SIID', None,       'TEI @target attribute (for <ref>)'],
+    [1, 'TEREF', 'TEI @ref',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_REF_ATTR_SIID', None,          'TEI @ref attribute irrespective of tag'],
+    [1, 'TELVL', 'TEI @level',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LEVEL_ATTR_SIID', None,        'TEI @level attribute (for <title>)'],
+    [1, 'NMTMK', 'TEI name/term key',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_NAME_TERM_KEY_SIID', None,     'TEI <name>/<author>/<term> key (@xml:id, or @ref without leading #)'],
+    [1, 'TETAG', 'TEI tag name',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TAG_NAME_SIID', None,          'TEI tag name (for mult-tag nodes like TXTCK)'],
+    [1, 'TETBR', 'TEI table row count',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TABLE_ROWS_SIID', None,        'TEI table row count'],
+    [1, 'TETBC', 'TEI table column count',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_TABLE_COLS_SIID', None,        'TEI table column count'],
+    [1, 'TERRL', 'TEI table row role',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_ROW_ROLE_SIID', None,          'TEI table row role'],
+    [1, 'TEGRP', 'TEI graphic path',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_GRAPHIC_SIID', None,           'TEI <graphic> path'],
+    [1, 'TELTP', 'TEI list type',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_LIST_TYPE_SIID', None,         'TEI <list> type'],
     # --------------------------- Person name fields ----------------------
-    ['PERFN', 'First name',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_FIRST_NAME_SIID', None,       'Person first name / praenomen'],
-    ['PERMN', 'Middle name(s)',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_MIDDLE_NAME_SIID', None,      'Person middle name(s)'],
-    ['PERPN', 'Patronymic',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_PATRONYMIC_SIID', None,       'Person patronymic'],
-    ['PERNN', 'Nickname',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_NICKNAME_SIID', None,         'Person nickname / cognomen'],
-    ['PERLN', 'Last name',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_LAST_NAME_SIID', None,        'Person last name / nomen'],
-    ['PERHN', 'Honorific',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_HONORIFIC_SIID', None,        'Person honorific (Sir, Dr., Saint, ...)'],
-    ['PERTL', 'Title',                     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_TITLE_SIID', None,            'Person title (ecclesiastical, nobility, ...)'],
-    ['PERTB', 'Toponymic byname',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_TOPONYMIC_SIID', None,        'Person toponymic byname (of Seville, da Vinci, ...)'],
-    ['PERBN', 'Birth date',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_BIRTH_DATE_SIID', None,       'Person birth date (free text)'],
-    ['PERDN', 'Death date',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_DEATH_DATE_SIID', None,       'Person death date (free text)'],
-    ['PERRN', 'Regnal number',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_REGNAL_SIID', None,           'Person regnal / generational number (XIV, Jr., ...)'],
-    ['PERGN', 'Generational suffix',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_GENERATIONAL_SIID', None,     'Person generational suffix (Jr., Sr., II, ...) displayed after the last name'],
-    ['PERAL', 'Alias(es)',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_ALIAS_SIID', None,            'Person alias(es) / pseudonym(s)'],
+    [1, 'PERFN', 'First name',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_FIRST_NAME_SIID', None,       'Person first name / praenomen'],
+    [1, 'PERMN', 'Middle name(s)',            ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_MIDDLE_NAME_SIID', None,      'Person middle name(s)'],
+    [1, 'PERPN', 'Patronymic',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_PATRONYMIC_SIID', None,       'Person patronymic'],
+    [1, 'PERNN', 'Nickname',                  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_NICKNAME_SIID', None,         'Person nickname / cognomen'],
+    [1, 'PERLN', 'Last name',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_LAST_NAME_SIID', None,        'Person last name / nomen'],
+    [1, 'PERHN', 'Honorific',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_HONORIFIC_SIID', None,        'Person honorific (Sir, Dr., Saint, ...)'],
+    [1, 'PERTL', 'Title',                     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_TITLE_SIID', None,            'Person title (ecclesiastical, nobility, ...)'],
+    [1, 'PERTB', 'Toponymic byname',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_TOPONYMIC_SIID', None,        'Person toponymic byname (of Seville, da Vinci, ...)'],
+    [1, 'PERBN', 'Birth date',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_BIRTH_DATE_SIID', None,       'Person birth date (free text)'],
+    [1, 'PERDN', 'Death date',                ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_DEATH_DATE_SIID', None,       'Person death date (free text)'],
+    [1, 'PERRN', 'Regnal number',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_REGNAL_SIID', None,           'Person regnal / generational number (XIV, Jr., ...)'],
+    [1, 'PERGN', 'Generational suffix',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_GENERATIONAL_SIID', None,     'Person generational suffix (Jr., Sr., II, ...) displayed after the last name'],
+    [1, 'PERAL', 'Alias(es)',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_ALIAS_SIID', None,            'Person alias(es) / pseudonym(s)'],
     # --------------------------- Contact ID fields -----------------------
-    ['MSGLK', 'Messaging app links',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_MSG_LINKS_SIID', None,       'Phone number messaging app links (W/T/S/V)'],
-    ['PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
+    [1, 'MSGLK', 'Messaging app links',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_MSG_LINKS_SIID', None,       'Phone number messaging app links (W/T/S/V)'],
+    [1, 'PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
 ]
 
 g_vertices = [
-# 0123456789012345678901234567890
-# |---------|---------|---------|---------|---------|---------|               |---------|---------|---------| |---------|---------|---------|      |---------|---------|---------|
-# l_label,                       l_vertex_flag_list,              l_type_list,l_edges                l_mnemo, l_si_flag_list,                      l_icon_path,              l_pseudo_constant
-['Global graph root',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  None,                  'ROOT_', '0',                                 None,                     'ROOT_SIID'],
-['Home',                         ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'ROOT_')], 'HOME_', '0',                                 None,                     'HOME_SIID'],
-['Root of all types',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'ROOT_')], 'TYPE_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'TYPE_NODE_ICON_PATH',    'TYPE_NODE_SIID'],
-['Texts Work Area',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'TXWKK', '0',                                 None,                     'TEXT_WORK_SIID'],
-['Person (type)',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'PERSN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'PERSON_ICON_PATH',       'PERS_TYPE_SIID'],
-['Organization (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'ORGN_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'ORGANIZATION_ICON_PATH', 'ORG_TYPE_SIID'],
-['Contact ID (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'CTCID', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_ICON_TYPE'],                 'TYPE_NODE_ICON_PATH',    'CONTACT_ID_SIID'],
-['E-mail ID (type)',             ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'EMLCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_EMAIL_SIID'],
-['Phone Number (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'PHNCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_PHONE_SIID'],
-['Discord ID (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'DCDCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_DISCORD_SIID'],
-['Facebook URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'FBKCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_FACEBOOK_SIID'],
-['SnapChat URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'SCTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_SNAPCHAT_SIID'],
-['Instagram URL (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'ISTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_INSTAGRAM_SIID'],
-['WeChat URL (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'WCTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_WECHAT_SIID'],
-['LinkedIn URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'LKNCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_LINKEDIN_SIID'],
-['X URL (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'TWTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_X_SIID'],
-['YouTube URL (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'YTBCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_YOUTUBE_SIID'],
-['Substack URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'SCKCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_SUBSTACK_SIID'],
-['Role folder',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'RLFLD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'ROLE_FOLDER_ICON_PATH',  'ROLE_FLDR_SIID'],
-['Texts Root (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'TEXT_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_ICON_PATH',         'TEXT_SIID'],
-['Works Root (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'WORKS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'WORKS_ICON_PATH',        'WORKS_SIID'],
-#['Baghavad Gita',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'BGRT_', '0',                                 None,                     'BG_ROOT_SIID'],
-#['The Republic (Plato)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'REPRT', '0',                                 None,                     'REPUBLIC_ROOT_SIID'],
-['Inboxes / Message Root Type',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], '_MSG_', ['SI_IS_TYPE'],                      None,                     'MSG_TYPE_SIID'],
-['Me',                           ['FULL_VERTEX',  'IS_SPECIAL'],  ['PERSN'],  [('BLNGS',  'HOME_')], 'ME___', '0',                                 None,                     'ME_SIID'],
-['Dustbin',                      ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'DSTBN', '0',                                 None,                     'DUSTBIN_SIID'],
-['Email Inbox',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'EMAIL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'EMAIL_TYPE_SIID'],
-['Whatsapp Inbox',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'WHTSP', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'WHTSP_TYPE_SIID'],
-['Discord Inbox',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'DSCRD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'DSCRD_TYPE_SIID'],
-['GChat Inbox',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'GCHAT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'GCHAT_TYPE_SIID'],
-['SMS Inbox',                    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'SMS__', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'SMS_TYPE_SIID'],
-['Grammar Attributes (type)',    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'GRATT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'GRAMMAR_ATTR_SIID'],
-['Grammar Attr. Value (type)',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'GRATV', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'GRAMMAR_ATTR_VAL_SIID'],
-['Lemma (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'LEMMA', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_ICON_TYPE'],                 'LEMMA_ICON_PATH',        'LEMMA_SIID'],
-['NLP Entity (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLENT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'ENTITY_ICON_PATH',       'NLENT_SIID'],
-['NLP Pos code (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLPOS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'POS_ICON_PATH',          'NLPOS_SIID'],
-['NLP Tag code (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLTAG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'TAG_ICON_PATH',          'NLTAG_SIID'],
-['Stephanus Section (type)',     ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'STPSC', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'STEPHANUS_SIID'],
-['Text Version (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTVR', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'TXTVR_SIID'],
-['Notes (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTNT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'TXTNT_SIID'],
-['Text Div (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXDIV', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_DIV_ICON_PATH',     'TEXT_DIV_SIID'],
-['Text Paragraph (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTPR', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_PARA_ICON_PATH',    'TEXT_PARA_SIID'],
-['Text Chunk (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTCK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_CHUNK_ICON_PATH',   'TEXT_CHUNK_SIID'],
-['Text Table (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTAB', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_TABLE_ICON_PATH',   'TEXT_TABLE_SIID'],
-['Text Table Row (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTRW', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_ROW_ICON_PATH',     'TEXT_ROW_SIID'],
-['Text Table Cell (type)',       ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTCL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_CELL_ICON_PATH',    'TEXT_CELL_SIID'],
-['TEI <figure> (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXFIG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_FIGURE_ICON_PATH',  'TEXT_FIGURE_SIID'],
-['TEI <quote> (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXQTE', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_QUOTE_SIID'],
-['TEI <list> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXLST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_LIST_ICON_PATH',    'TEXT_LIST_SIID'],
-['TEI <item> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXITM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_IS_SELECTABLE'],                'TEXT_ITEM_ICON_PATH',    'TEXT_ITEM_SIID'],
-['Book (type)',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTBK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'BOOK_ICON_PATH',         'TEXT_BOOK_SIID'],
-['Chapter (type)',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTCH', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CHAPTER_ICON_PATH',      'TEXT_CHAPTER_SIID'],
-['Sentence (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXSNT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'SENTENCE_ICON_PATH',     'TEXT_SENTENCE_SIID'],
-['Sloka (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXSLK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'SLOKA_ICON_PATH',        'SLOKA_SIID'],
-['Highlight (type)',             ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXHLT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'HIGHLIGHTER_ICON_PATH',  'TEXT_HIGHLIGHT_SIID'],
-['Highlight category (type)',    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXHLC', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_CAT_SIID'],
-['Highlight Folder (type)',      ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHLF', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_FLDR_SIID'],
-['Highlight Categories Folder',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHCF', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_CAT_FLDR_SIID'],
-['Highlight Chunk',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHCK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "HL_CHUNK_ICON_PATH",     'TEXT_HIGHLIGHT_CHUNK_SIID'],
-['Sloka folder',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'SKFLD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "SLOKA_FOLDER_ICON_PATH", 'TEXT_SLOKA_FLDR_SIID'],
-['Highlight Quotation (type)',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHQT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                               'SI_EDGE_TYPE', 'SI_IS_SELECTABLE'],"HL_QUOTE_ICON_PATH",     'TEXT_HIGHLIGHT_QUOTE_SIID'],
-['Sloka Lines (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLKLN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_LINE_ICON_PATH', 'TEXT_SLOKA_LINE_SIID'],
-['INRIA Dictionary Reference',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'INRIA', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'FOLDER_ICON_PATH', 'TEXT_WORD_DREF_INRIA_SIID'],
-['Sloka Translation (type)',     ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLTRN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_TRANSLATION_ICON_PATH', 'TEXT_SLOKA_TRANSLATION_SIID'],
-['Sloka Transliteration (type)', ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLTRL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_TRANSLIT_ICON_PATH', 'TEXT_SLOKA_TRANSLIT_SIID'],
-['Sloka Bhashya (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLBHS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_BHASHYA_ICON_PATH', 'TEXT_SLOKA_BHASHYA_SIID'],
-['WfW Translation Unit (type)',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TRLUN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_UNIT_ICON_PATH', 'TEXT_WFW_UNIT_SIID'],
-['WfW Form (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'WFFRM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_FORM_ICON_PATH', 'TEXT_WFW_FORM_SIID'],
+#    0123456789012345678901234567890
+#    |---------|---------|---------|---------|---------|---------|               |---------|---------|---------| |---------|---------|---------|      |---------|---------|---------|
+# l_version, l_label,            l_vertex_flag_list,              l_type_list,l_edges                l_mnemo, l_si_flag_list,                      l_icon_path,              l_pseudo_constant
+[1, 'Global graph root',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  None,                  'ROOT_', '0',                                 None,                     'ROOT_SIID'],
+[1, 'Home',                         ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'ROOT_')], 'HOME_', '0',                                 None,                     'HOME_SIID'],
+[1, 'Root of all types',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'ROOT_')], 'TYPE_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'TYPE_NODE_ICON_PATH',    'TYPE_NODE_SIID'],
+[1, 'Texts Work Area',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'TXWKK', '0',                                 None,                     'TEXT_WORK_SIID'],
+[1, 'Person (type)',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'PERSN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'PERSON_ICON_PATH',       'PERS_TYPE_SIID'],
+[1, 'Organization (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'ORGN_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'ORGANIZATION_ICON_PATH', 'ORG_TYPE_SIID'],
+[1, 'Contact ID (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'CTCID', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_ICON_TYPE'],                 'TYPE_NODE_ICON_PATH',    'CONTACT_ID_SIID'],
+[1, 'E-mail ID (type)',             ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'EMLCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_EMAIL_SIID'],
+[1, 'Phone Number (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'PHNCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_PHONE_SIID'],
+[1, 'Discord ID (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'DCDCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_DISCORD_SIID'],
+[1, 'Facebook URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'FBKCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_FACEBOOK_SIID'],
+[1, 'SnapChat URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'SCTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_SNAPCHAT_SIID'],
+[1, 'Instagram URL (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'ISTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_INSTAGRAM_SIID'],
+[1, 'WeChat URL (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'WCTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_WECHAT_SIID'],
+[1, 'LinkedIn URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'LKNCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_LINKEDIN_SIID'],
+[1, 'X URL (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'TWTCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_X_SIID'],
+[1, 'YouTube URL (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'YTBCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_YOUTUBE_SIID'],
+[1, 'Substack URL (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_', 'CTCID'], None,          'SCKCI', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CONTACT_ID_ICON_PATH',   'CTC_SUBSTACK_SIID'],
+[1, 'Role folder',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'RLFLD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'ROLE_FOLDER_ICON_PATH',  'ROLE_FLDR_SIID'],
+[1, 'Texts Root (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'TEXT_', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_ICON_PATH',         'TEXT_SIID'],
+[1, 'Works Root (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'WORKS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'WORKS_ICON_PATH',        'WORKS_SIID'],
+#[1, 'Baghavad Gita',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'BGRT_', '0',                                 None,                     'BG_ROOT_SIID'],
+#[1, 'The Republic (Plato)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'REPRT', '0',                                 None,                     'REPUBLIC_ROOT_SIID'],
+[1, 'Inboxes / Message Root Type',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], '_MSG_', ['SI_IS_TYPE'],                      None,                     'MSG_TYPE_SIID'],
+[1, 'Me',                           ['FULL_VERTEX',  'IS_SPECIAL'],  ['PERSN'],  [('BLNGS',  'HOME_')], 'ME___', '0',                                 None,                     'ME_SIID'],
+[1, 'Dustbin',                      ['FULL_VERTEX',  'IS_SPECIAL'],  ['FOLDR'],  [('BLNGS',  'HOME_')], 'DSTBN', '0',                                 None,                     'DUSTBIN_SIID'],
+[1, 'Email Inbox',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'EMAIL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'EMAIL_TYPE_SIID'],
+[1, 'Whatsapp Inbox',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'WHTSP', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'WHTSP_TYPE_SIID'],
+[1, 'Discord Inbox',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'DSCRD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'DSCRD_TYPE_SIID'],
+[1, 'GChat Inbox',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'GCHAT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'GCHAT_TYPE_SIID'],
+[1, 'SMS Inbox',                    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  '_MSG_')], 'SMS__', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'SMS_TYPE_SIID'],
+[1, 'Grammar Attributes (type)',    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'GRATT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'GRAMMAR_ATTR_SIID'],
+[1, 'Grammar Attr. Value (type)',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'GRATV', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'GRAMMAR_ATTR_VAL_SIID'],
+[1, 'Lemma (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'LEMMA', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_ICON_TYPE'],                 'LEMMA_ICON_PATH',        'LEMMA_SIID'],
+[1, 'NLP Entity (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLENT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'ENTITY_ICON_PATH',       'NLENT_SIID'],
+[1, 'NLP Pos code (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLPOS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'POS_ICON_PATH',          'NLPOS_SIID'],
+[1, 'NLP Tag code (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'NLTAG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'TAG_ICON_PATH',          'NLTAG_SIID'],
+[1, 'Stephanus Section (type)',     ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'STPSC', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'STEPHANUS_SIID'],
+[1, 'Text Version (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTVR', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'TXTVR_SIID'],
+[1, 'Notes (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTNT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FOLDER_ICON_PATH',       'TXTNT_SIID'],
+[1, 'Text Div (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXDIV', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_DIV_ICON_PATH',     'TEXT_DIV_SIID'],
+[1, 'Text Paragraph (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTPR', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_PARA_ICON_PATH',    'TEXT_PARA_SIID'],
+[1, 'Text Chunk (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTCK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_CHUNK_ICON_PATH',   'TEXT_CHUNK_SIID'],
+[1, 'Text Table (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTAB', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_TABLE_ICON_PATH',   'TEXT_TABLE_SIID'],
+[1, 'Text Table Row (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTRW', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_ROW_ICON_PATH',     'TEXT_ROW_SIID'],
+[1, 'Text Table Cell (type)',       ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTCL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_CELL_ICON_PATH',    'TEXT_CELL_SIID'],
+[1, 'TEI <figure> (type)',          ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXFIG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_FIGURE_ICON_PATH',  'TEXT_FIGURE_SIID'],
+[1, 'TEI <quote> (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXQTE', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_QUOTE_SIID'],
+[1, 'TEI <list> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXLST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_LIST_ICON_PATH',    'TEXT_LIST_SIID'],
+[1, 'TEI <item> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXITM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'TEXT_ITEM_ICON_PATH',    'TEXT_ITEM_SIID'],
+[2, 'Lexicon Entry',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXEY', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'LEXICON_ENTRY_ICON_PATH','LEXICON_ENTRY_SIID'],
+[2, 'Lexicon Folder',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'LEXICON_FOLDR_ICON_PATH','LEXICON_FOLDR_SIID'],
+[3, 'Lexicon Sense',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LXSNS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_IS_SELECTABLE'],                'LEXICON_SENSE_ICON_PATH','LEXICON_SENSE_SIID'],
+[1, 'Book (type)',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTBK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'BOOK_ICON_PATH',         'TEXT_BOOK_SIID'],
+[1, 'Chapter (type)',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTCH', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CHAPTER_ICON_PATH',      'TEXT_CHAPTER_SIID'],
+[1, 'Sentence (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXSNT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'SENTENCE_ICON_PATH',     'TEXT_SENTENCE_SIID'],
+[1, 'Sloka (type)',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXSLK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'SLOKA_ICON_PATH',        'SLOKA_SIID'],
+[1, 'Highlight (type)',             ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXHLT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'HIGHLIGHTER_ICON_PATH',  'TEXT_HIGHLIGHT_SIID'],
+[1, 'Highlight category (type)',    ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXHLC', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_CAT_SIID'],
+[1, 'Highlight Folder (type)',      ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHLF', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_FLDR_SIID'],
+[1, 'Highlight Categories Folder',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHCF', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  None,                     'TEXT_HIGHLIGHT_CAT_FLDR_SIID'],
+[1, 'Highlight Chunk',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHCK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "HL_CHUNK_ICON_PATH",     'TEXT_HIGHLIGHT_CHUNK_SIID'],
+[1, 'Sloka folder',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'SKFLD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "SLOKA_FOLDER_ICON_PATH", 'TEXT_SLOKA_FLDR_SIID'],
+[1, 'Highlight Quotation (type)',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHQT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                  'SI_EDGE_TYPE', 'SI_IS_SELECTABLE'],"HL_QUOTE_ICON_PATH",     'TEXT_HIGHLIGHT_QUOTE_SIID'],
+[1, 'Sloka Lines (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLKLN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_LINE_ICON_PATH', 'TEXT_SLOKA_LINE_SIID'],
+[1, 'INRIA Dictionary Reference',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'INRIA', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'FOLDER_ICON_PATH', 'TEXT_WORD_DREF_INRIA_SIID'],
+[1, 'Sloka Translation (type)',     ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLTRN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_TRANSLATION_ICON_PATH', 'TEXT_SLOKA_TRANSLATION_SIID'],
+[1, 'Sloka Transliteration (type)', ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLTRL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_TRANSLIT_ICON_PATH', 'TEXT_SLOKA_TRANSLIT_SIID'],
+[1, 'Sloka Bhashya (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLBHS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_BHASHYA_ICON_PATH', 'TEXT_SLOKA_BHASHYA_SIID'],
+[1, 'WfW Translation Unit (type)',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TRLUN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_UNIT_ICON_PATH', 'TEXT_WFW_UNIT_SIID'],
+[1, 'WfW Form (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'WFFRM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_FORM_ICON_PATH', 'TEXT_WFW_FORM_SIID'],
 ]
 
 g_declaration_template = """
@@ -584,11 +594,15 @@ namespace M1Env{
 
 __EXTERN_DECL__
 
+    /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
+    const unsigned int GRAPH_LATEST_VERSION = __LATEST_VERSION__;
+
     class GraphInit{
         public:
             static void set_pseudo_constants();
             static void dbg_dump_pseudo_constants();
             static void init_base();
+__UPGRADE_DECL__
             static QList<M1Env::SpecialItemID> cm_gram_attr_list; 
     };
     
@@ -615,7 +629,7 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
 void M1Env::GraphInit::init_base(){
     __INIT_BASE__
 }
-"""
+__UPGRADE_IMPL__"""
 
 def do_plato():
     print('\n================ Plato =====================')
@@ -999,6 +1013,7 @@ if __name__ == '__main__':
         l_ssid_attr = f'{l_mn_class}_SIID'
         l_attr_class_ssid_list.append(l_ssid_attr)
         g_vertices.append([
+            1,
             l_vertex_label,
             ['FULL_VERTEX',  'IS_SPECIAL'],
             ['TYPE_', 'GRATT'],
@@ -1018,6 +1033,7 @@ if __name__ == '__main__':
                 else l_name_attr[:62]
 
             g_vertices.append([
+                1,
                 l_vertex_label,
                 ['FULL_VERTEX',  'IS_SPECIAL'],
                 ['TYPE_', l_mn_class, 'GRATV'],
@@ -1038,6 +1054,7 @@ if __name__ == '__main__':
         l_pos_2_mn[l_pos] = l_mn
         # ['NLP Tag code (type)', ['FULL_VERTEX',  'IS_SPECIAL'], ['TYPE_'], [('BLNGS',  'HOME_')], 'NLTAG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'ENTITY_ICON_PATH', 'NLTAG_SIID'],
         g_vertices.append([
+            1,
             f'{l_pos}-{l_label}',
             ['FULL_VERTEX', 'IS_SPECIAL'],
             ['TYPE_', 'NLPOS'],
@@ -1053,6 +1070,7 @@ if __name__ == '__main__':
         l_tag_2_mn[l_tag] = l_mn
         # ['NLP Tag code (type)', ['FULL_VERTEX',  'IS_SPECIAL'], ['TYPE_'], [('BLNGS',  'HOME_')], 'NLTAG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'ENTITY_ICON_PATH', 'NLTAG_SIID'],
         g_vertices.append([
+            1,
             f'{l_tag}-{l_label}',
             ['FULL_VERTEX', 'IS_SPECIAL'],
             ['TYPE_', 'NLTAG'],
@@ -1064,8 +1082,8 @@ if __name__ == '__main__':
         ])
 
     # |---------|---------|---------|---------|---------|---------|               |---------|---------|---------| |---------|---------|---------|      |---------|---------|---------|
-    # l_label,                       l_vertex_flag_list,              l_type_list, l_edges               l_mnemo, l_si_flag_list,                      l_icon_path,              l_pseudo_constant
-    for l_label, l_vertex_flag_list, l_type_list, l_edges, l_mnemo, l_si_flag_list, l_icon_path, l_pseudo_constant in g_vertices:
+    # l_version, l_label,            l_vertex_flag_list,              l_type_list, l_edges               l_mnemo, l_si_flag_list,                      l_icon_path,              l_pseudo_constant
+    for l_version, l_label, l_vertex_flag_list, l_type_list, l_edges, l_mnemo, l_si_flag_list, l_icon_path, l_pseudo_constant in g_vertices:
         print(f'{l_label:80} {str(l_vertex_flag_list):30} {l_type_list} {str(l_edges):25} {l_mnemo} {str(l_si_flag_list):35} {str(l_icon_path):25} {l_pseudo_constant}')
 
     # Ancillaries
@@ -1073,7 +1091,7 @@ if __name__ == '__main__':
     l_dump = ''
     l_declaration = ''
     l_extern_declaration = ''
-    for l_mnemo, _, _, _, l_pseudo_constant, l_reciprocal, l_comment in g_special_vertices:
+    for l_version, l_mnemo, _, _, _, l_pseudo_constant, l_reciprocal, l_comment in g_special_vertices:
         l_extern_declaration += f'// [{l_mnemo}] {l_comment}\nextern M1Env::SpecialItemID {l_pseudo_constant};\n'
         l_declaration += f'// [{l_mnemo}] {l_comment}\nM1Env::SpecialItemID M1Env::{l_pseudo_constant} = G_NONEX_SI_ID;\n'
         l_initialization += f'    M1Env::{l_pseudo_constant} = M1Store::StorageStatic::getSpecialID("{l_mnemo}");\n'
@@ -1090,7 +1108,7 @@ if __name__ == '__main__':
 
     l_extern_declaration += '\n'
     l_declaration += '\n'
-    for l_label, _, _, _, l_mnemo, _, _, l_pseudo_constant in g_vertices:
+    for l_version, l_label, _, _, _, l_mnemo, _, _, l_pseudo_constant in g_vertices:
         add_mnemo(l_mnemo)
         if l_pseudo_constant:
             l_extern_declaration += f'// [{l_mnemo}] Special Vertex ID of "{l_label}"\nextern M1Env::SpecialItemID {l_pseudo_constant};\n'
@@ -1101,12 +1119,19 @@ if __name__ == '__main__':
     # print(l_declaration)
     # print(l_initialization)
 
-    with open('m1_src/m1B_graph_init.h', 'w') as l_fout:
-        l_fout.write(g_declaration_template.replace('__EXTERN_DECL__', l_extern_declaration))
+    # versions
+    l_version_set = {l_row[0] for l_row in g_special_vertices} | {l_row[0] for l_row in g_vertices}
+    for l_v in l_version_set:
+        if not isinstance(l_v, int) or l_v < 1:
+            print(f'ERROR: invalid version number {l_v!r} (must be an integer >= 1)')
+            sys.exit(1)
+    l_latest_version = max(l_version_set)
+    # one code string per version (1 --> init_base(), n > 1 --> v_<n-1>_to_<n>())
+    l_version_code = {l_v: '' for l_v in range(1, l_latest_version + 1)}
 
     # main code
-    l_base_code = ''
-    for l_mnemo, l_label, l_flags, l_icon_path, _, l_reciprocal, l_comment in g_special_vertices:
+    for l_version, l_mnemo, l_label, l_flags, l_icon_path, _, l_reciprocal, l_comment in g_special_vertices:
+        l_base_code = ''
         check_si_label(l_mnemo, l_label, p_fatal=True)
         if isinstance(l_flags, list):
             l_flags = ' | '.join(l_flags)
@@ -1126,10 +1151,14 @@ if __name__ == '__main__':
         else:
             l_base_code += (f'    // {l_comment}\n    M1Store::StorageStatic::getNewSpecialNoItem({l_flags}, "{l_mnemo}", {l_icon_path}, ' +
                             f'{c_string(l_label)});\n')
+        l_version_code[l_version] += l_base_code
 
-    l_base_code += '\n'
-    l_mnemo_2_var = dict()
-    for l_label, l_vertex_flag_list, l_type_list, l_edges, l_mnemo, l_si_flag_list, l_icon_path, l_pseudo_constant in g_vertices:
+    for l_v in l_version_code.keys():
+        l_version_code[l_v] += '\n'
+    # mnemonic --> local variable name, per version (each version is generated as a separate method)
+    l_mnemo_2_var = {l_v: dict() for l_v in l_version_code.keys()}
+    for l_version, l_label, l_vertex_flag_list, l_type_list, l_edges, l_mnemo, l_si_flag_list, l_icon_path, l_pseudo_constant in g_vertices:
+        l_base_code = ''
         if l_mnemo:
             # item label is passed on to the special item by Item_lv2::getNew() --> just warn if it will be truncated there
             check_si_label(l_mnemo, l_label, p_fatal=False)
@@ -1147,7 +1176,7 @@ if __name__ == '__main__':
             l_base_code += ');\n'
         else:
             l_base_code += ',\n'
-            l_mnemo_2_var[l_mnemo] = l_var_name
+            l_mnemo_2_var[l_version][l_mnemo] = l_var_name
             l_si_flag_string = '0' if l_si_flag_list == '0' else ' | '.join([f'M1Env::{l_flag}' for l_flag in l_si_flag_list])
             l_icon_path = f'M1Env::{l_icon_path}' if l_icon_path else 'nullptr'
             l_base_code += (
@@ -1162,8 +1191,41 @@ if __name__ == '__main__':
             l_base_code += f'    {l_var_name}->setType("{l_type_mnemo}");\n'
         if l_edges:
             for l_edge_type, l_dest_mnemo in l_edges:
-                l_base_code += f'    {l_var_name}->linkTo({l_mnemo_2_var[l_dest_mnemo]}, "{l_edge_type}", nullptr, true);\n'
+                if l_dest_mnemo in l_mnemo_2_var[l_version]:
+                    # created earlier in the same method --> local variable
+                    l_dest = l_mnemo_2_var[l_version][l_dest_mnemo]
+                else:
+                    # created by an earlier version --> must be retrieved from the graph
+                    l_dest = f'M1Store::Item_lv2::getExisting("{l_dest_mnemo}")'
+                l_base_code += f'    {l_var_name}->linkTo({l_dest}, "{l_edge_type}", nullptr, true);\n'
         l_base_code += '\n'
+        l_version_code[l_version] += l_base_code
+
+    # upgrade methods v_xx_to_yy() + dispatcher
+    l_upgrade_decl = ''
+    l_upgrade_impl = ''
+    l_dispatch = ''
+    for l_v in range(2, l_latest_version + 1):
+        l_method = f'v_{l_v - 1:02d}_to_{l_v:02d}'
+        l_upgrade_decl += f'            static void {l_method}();\n'
+        l_code = l_version_code[l_v].strip()
+        l_upgrade_impl += (f'\n/**\n * @brief graph upgrade from version {l_v - 1} to version {l_v}\n */\n' +
+                           f'void M1Env::GraphInit::{l_method}(){{\n' +
+                           (f'    {l_code}\n' if l_code else '') + '}\n')
+        l_dispatch += f'        case {l_v - 1}: {l_method}(); break;\n'
+    l_upgrade_decl += '            static void upgrade_step(unsigned int p_from_version);\n'
+    l_upgrade_impl += ('\n/**\n * @brief performs the single upgrade step from version p_from_version to p_from_version + 1\n */\n' +
+                       'void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){\n' +
+                       '    switch(p_from_version){\n' + l_dispatch +
+                       '        default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);\n' +
+                       '    }\n}\n')
+    l_base_code = l_version_code[1]
+
+    with open('m1_src/m1B_graph_init.h', 'w') as l_fout:
+        l_fout.write(g_declaration_template
+                     .replace('__EXTERN_DECL__', l_extern_declaration)
+                     .replace('__LATEST_VERSION__', str(l_latest_version))
+                     .replace('__UPGRADE_DECL__', l_upgrade_decl.rstrip('\n')))
 
     # QList<M1Env::SpecialItemID> cm_gram_attr_list;
     l_declaration += 'QList<M1Env::SpecialItemID> M1Env::GraphInit::cm_gram_attr_list;\n'
@@ -1177,6 +1239,7 @@ if __name__ == '__main__':
                      .replace('__PSEUDO_DUMP__', l_dump.strip())
                      .replace('__PSEUDO_INIT__', l_initialization.strip())
                      .replace('__INIT_BASE__', l_base_code.strip())
+                     .replace('__UPGRADE_IMPL__', l_upgrade_impl)
                      # .replace('__INIT_PLATO__', l_plato_code.strip())
                      # .replace('__INIT_PLATO__', ''))
                      )

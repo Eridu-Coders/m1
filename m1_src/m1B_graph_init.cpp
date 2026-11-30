@@ -23,6 +23,10 @@ M1Env::SpecialItemID M1Env::EQUIVALENT_2_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::DATA_SOURCE_FROM_SIID = G_NONEX_SI_ID;
 // [DTSUP] Special Vertex ID (Edge type) DS from / to (reciprocal of DTSDN above))
 M1Env::SpecialItemID M1Env::DATA_SOURCE_TO_SIID = G_NONEX_SI_ID;
+// [OCCLX] Special Vertex ID (Edge type) Lexicon Occurrences
+M1Env::SpecialItemID M1Env::LEXICON_OOCUR_DOWN_SIID = G_NONEX_SI_ID;
+// [OCCLY] Special Vertex ID (Edge type) Lexicon Occurrences (reciprocal of OCCLX above))
+M1Env::SpecialItemID M1Env::LEXICON_OOCUR_UP_SIID = G_NONEX_SI_ID;
 // [C2OBG] Special Vertex ID (Edge type) begin chunk + reciprocal
 M1Env::SpecialItemID M1Env::TW_CHUNK_2_OCC_BEGIN_SIID = G_NONEX_SI_ID;
 // [O2CBG] Special Vertex ID (Edge type) begin chunk + reciprocal (reciprocal of C2OBG above))
@@ -198,6 +202,9 @@ M1Env::SpecialItemID M1Env::TEXT_FIGURE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_QUOTE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_LIST_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_ITEM_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::LEXICON_ENTRY_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::LEXICON_FOLDR_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::LEXICON_SENSE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_BOOK_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_CHAPTER_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_SENTENCE_SIID = G_NONEX_SI_ID;
@@ -337,6 +344,8 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::EQUIVALENT_2_SIID = M1Store::StorageStatic::getSpecialID("EQV_2");
     M1Env::DATA_SOURCE_FROM_SIID = M1Store::StorageStatic::getSpecialID("DTSDN");
     M1Env::DATA_SOURCE_TO_SIID = M1Store::StorageStatic::getSpecialID("DTSUP");
+    M1Env::LEXICON_OOCUR_DOWN_SIID = M1Store::StorageStatic::getSpecialID("OCCLX");
+    M1Env::LEXICON_OOCUR_UP_SIID = M1Store::StorageStatic::getSpecialID("OCCLY");
     M1Env::TW_CHUNK_2_OCC_BEGIN_SIID = M1Store::StorageStatic::getSpecialID("C2OBG");
     M1Env::TW_OCC_2_CHUNK_BEGIN_SIID = M1Store::StorageStatic::getSpecialID("O2CBG");
     M1Env::TW_CHUNK_2_OCC_END_SIID = M1Store::StorageStatic::getSpecialID("C2OEN");
@@ -448,6 +457,9 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::TEXT_QUOTE_SIID = M1Store::StorageStatic::getSpecialID("TXQTE");
     M1Env::TEXT_LIST_SIID = M1Store::StorageStatic::getSpecialID("TXLST");
     M1Env::TEXT_ITEM_SIID = M1Store::StorageStatic::getSpecialID("TXITM");
+    M1Env::LEXICON_ENTRY_SIID = M1Store::StorageStatic::getSpecialID("LEXEY");
+    M1Env::LEXICON_FOLDR_SIID = M1Store::StorageStatic::getSpecialID("LEXFL");
+    M1Env::LEXICON_SENSE_SIID = M1Store::StorageStatic::getSpecialID("LXSNS");
     M1Env::TEXT_BOOK_SIID = M1Store::StorageStatic::getSpecialID("TXTBK");
     M1Env::TEXT_CHAPTER_SIID = M1Store::StorageStatic::getSpecialID("TXTCH");
     M1Env::TEXT_SENTENCE_SIID = M1Store::StorageStatic::getSpecialID("TXSNT");
@@ -616,6 +628,7 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::TEXT_WROTE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("WROTE"), 4, 16, QChar('0')).arg("WROTE");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::EQUIVALENT_1_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("EQV_1"), 4, 16, QChar('0')).arg("EQV_1");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::DATA_SOURCE_FROM_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("DTSDN"), 4, 16, QChar('0')).arg("DTSDN");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::LEXICON_OOCUR_DOWN_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("OCCLX"), 4, 16, QChar('0')).arg("OCCLX");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::TW_CHUNK_2_OCC_BEGIN_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("C2OBG"), 4, 16, QChar('0')).arg("C2OBG");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::TW_CHUNK_2_OCC_END_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("C2OEN"), 4, 16, QChar('0')).arg("C2OEN");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::FOLDER_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("FOLDR"), 4, 16, QChar('0')).arg("FOLDR");
@@ -710,6 +723,12 @@ void M1Env::GraphInit::init_base(){
         "DTSUP", M1Env::DATA_SOURCE_ICON_PATH,
         SI_IS_TYPE | SI_EDGE_TYPE,
         "Data source from", "Data source to");
+    // Special Vertex ID (Edge type) Lexicon Occurrences
+    M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE,
+        "OCCLX", M1Env::LEXICON_OOCUR_ICON_PATH,
+        "OCCLY", M1Env::LEXICON_OOCUR_ICON_PATH,
+        SI_IS_TYPE | SI_EDGE_TYPE,
+        "Lex entry to Occurrence", "Occurrence to Lex entry");
     // Special Vertex ID (Edge type) begin chunk + reciprocal
     M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE,
         "C2OBG", M1Env::TW_SECTION_2_OCC_BEGIN_ICON_PATH,
@@ -7516,4 +7535,70 @@ void M1Env::GraphInit::init_base(){
         nullptr);
     l_ntsp->setType("TYPE_");
     l_ntsp->setType("NLTAG");
+}
+
+/**
+ * @brief graph upgrade from version 1 to version 2
+ */
+void M1Env::GraphInit::v_01_to_02(){
+    // creation of "Lexicon Entry"
+    qCDebug(g_cat_silence) << QString("Creating <[LEXEY]-Lexicon Entry> item");
+    M1Store::Item_lv2* l_lexey = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Entry",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LEXEY",
+        // icon path
+        M1Env::LEXICON_ENTRY_ICON_PATH);
+    l_lexey->setType("TYPE_");
+
+    // creation of "Lexicon Folder"
+    qCDebug(g_cat_silence) << QString("Creating <[LEXFL]-Lexicon Folder> item");
+    M1Store::Item_lv2* l_lexfl = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Folder",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LEXFL",
+        // icon path
+        M1Env::LEXICON_FOLDR_ICON_PATH);
+    l_lexfl->setType("TYPE_");
+}
+
+/**
+ * @brief graph upgrade from version 2 to version 3
+ */
+void M1Env::GraphInit::v_02_to_03(){
+    // creation of "Lexicon Sense"
+    qCDebug(g_cat_silence) << QString("Creating <[LXSNS]-Lexicon Sense> item");
+    M1Store::Item_lv2* l_lxsns = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Sense",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LXSNS",
+        // icon path
+        M1Env::LEXICON_SENSE_ICON_PATH);
+    l_lxsns->setType("TYPE_");
+}
+
+/**
+ * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
+ */
+void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
+    switch(p_from_version){
+        case 1: v_01_to_02(); break;
+        case 2: v_02_to_03(); break;
+        default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
+    }
 }

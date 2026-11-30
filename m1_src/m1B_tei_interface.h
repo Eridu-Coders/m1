@@ -53,6 +53,7 @@ struct PersNameTEI{
  */
 struct PersonTEI{
     QList<PersNameTEI> m_names; ///< first = main name, others = alternate names (EQV_1/EQV_2 linked Person nodes)
+    QString m_type;             ///< @type (scholar, ruler, prophet, ...) --> lexicon folder (see TEIInterface::cm_header_category)
     QString m_birth;
     QString m_death;
 };
@@ -134,7 +135,11 @@ private:
     // becomes part of the PCTLF of the next inline element chunk instead of a chunk of its own (see
     // loadTeiInternal()). Flushed back as a Characters chunk if no such chunk follows
     QString m_pending_opener;
+    // lexicon entry (LEXEY) of a <name>/<term> element (nullptr if none): its label may need the joined text on closing
+    M1Store::Item_lv2* m_lex_entry = nullptr;
 public:
+    M1Store::Item_lv2* lexEntry() const {return m_lex_entry;}
+    void setLexEntry(M1Store::Item_lv2* p_entry){m_lex_entry = p_entry;}
     const QString& pendingOpener() const {return m_pending_opener;}
     void setPendingOpener(const QString& p_opener){m_pending_opener = p_opener;}
     bool spacePending() const {return m_space_pending;}
@@ -170,6 +175,17 @@ private:
     static QMap<QString, PersonTEI> cm_list_person;
     /// keys of the Person nodes already created or merged with <listPerson> data during the current import
     static QSet<QString> cm_person_done;
+    /// lexicon category of each key defined in the header lists of the current file ("term", "place", "deity", ...,
+    /// see lexiconCategories()), filled by preScan()
+    static QMap<QString, QString> cm_header_category;
+    /// work node of the current text (from the header <monogr>)
+    static M1Store::Item_lv2* cm_work;
+    /// lexicon folders (LEXFL) of the current work, by category
+    static QMap<QString, M1Store::Item_lv2*> cm_lex_folders;
+    /// lexicon entries (LEXEY) of the current work, by key (NMTMK)
+    static QMap<QString, M1Store::Item_lv2*> cm_lex_entries;
+    /// set by preScan(): the <body> holds only <div type="lexicon"> / <div type="bibliography"> (no text node created)
+    static bool cm_lexicon_only;
     /// Person name fields in canonical order (see readListPersName())
     static const QList<M1Env::SpecialItemID>& persNameFields();
     static int cm_cur_paragraph_number;
@@ -202,11 +218,24 @@ private:
     static void mergePerson(M1Store::Item_lv2* p_person, const PersonTEI& p_data);
     static void loadPersonCache();
     static M1Store::Item_lv2* getPersonFromKey(const QString& p_key);
-    static M1Store::Item_lv2* getPersonForAuthor(const QString& p_key, const QString& p_text);
+    static M1Store::Item_lv2* getPersonForAuthor(const QString& p_key);
     static void readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_key, QList<std::pair<QString, QString>>& p_authors);
-    static void linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
-                               const QList<std::pair<QString, QString>>& p_authors);
-    static void linkChunkToPerson(M1Store::Item_lv2* p_chunk, const QString& p_key);
+    static M1Store::Item_lv2* findWork(const QString& p_title, const QString& p_key);
+    static M1Store::Item_lv2* linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
+                                             const QList<std::pair<QString, QString>>& p_authors);
+    // lexicon (per-work LEXFL folders / LEXEY entries, see m1B_tei_ancillaries.cpp)
+    static const QStringList& lexiconCategories();
+    static QString lexiconFolderLabel(const QString& p_category);
+    static QString lexiconLabelPrefix(const QString& p_category);
+    static QString nameTermKey(const QString& p_xml_id, const QString& p_ref);
+    static void readHeaderList(QXmlStreamReader& p_reader, const QString& p_list_tag, const QString& p_category);
+    static QString preScan(const QString& p_file_path);
+    static void loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders);
+    static bool isPersonEntry(const M1Store::Item_lv2* p_entry);
+    static M1Store::Item_lv2* lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang);
+    static void updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text);
+    static const QString& lexiconRootLabel();
+    static void loadLexiconDiv(QXmlStreamReader& p_reader, const QString& p_source_xml_id);
     static void loadTeiInternal1(const QString& p_file_path, bool p_validate_only=false);
     // static void loadTeiInternal2(const QString& p_file_path, bool p_validate_only=false);
     // static void loadTeiInternal3(const QString& p_file_path, bool p_validate_only=false);

@@ -23,6 +23,10 @@ extern M1Env::SpecialItemID EQUIVALENT_2_SIID;
 extern M1Env::SpecialItemID DATA_SOURCE_FROM_SIID;
 // [DTSUP] Special Vertex ID (Edge type) DS from / to (reciprocal of DTSDN above))
 extern M1Env::SpecialItemID DATA_SOURCE_TO_SIID;
+// [OCCLX] Special Vertex ID (Edge type) Lexicon Occurrences
+extern M1Env::SpecialItemID LEXICON_OOCUR_DOWN_SIID;
+// [OCCLY] Special Vertex ID (Edge type) Lexicon Occurrences (reciprocal of OCCLX above))
+extern M1Env::SpecialItemID LEXICON_OOCUR_UP_SIID;
 // [C2OBG] Special Vertex ID (Edge type) begin chunk + reciprocal
 extern M1Env::SpecialItemID TW_CHUNK_2_OCC_BEGIN_SIID;
 // [O2CBG] Special Vertex ID (Edge type) begin chunk + reciprocal (reciprocal of C2OBG above))
@@ -246,6 +250,12 @@ extern M1Env::SpecialItemID TEXT_QUOTE_SIID;
 extern M1Env::SpecialItemID TEXT_LIST_SIID;
 // [TXITM] Special Vertex ID of "TEI <item> (type)"
 extern M1Env::SpecialItemID TEXT_ITEM_SIID;
+// [LEXEY] Special Vertex ID of "Lexicon Entry"
+extern M1Env::SpecialItemID LEXICON_ENTRY_SIID;
+// [LEXFL] Special Vertex ID of "Lexicon Folder"
+extern M1Env::SpecialItemID LEXICON_FOLDR_SIID;
+// [LXSNS] Special Vertex ID of "Lexicon Sense"
+extern M1Env::SpecialItemID LEXICON_SENSE_SIID;
 // [TXTBK] Special Vertex ID of "Book (type)"
 extern M1Env::SpecialItemID TEXT_BOOK_SIID;
 // [TXTCH] Special Vertex ID of "Chapter (type)"
@@ -500,11 +510,17 @@ extern M1Env::SpecialItemID NTHVS_SIID;
 extern M1Env::SpecialItemID NT_SP_SIID;
 
 
+    /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
+    const unsigned int GRAPH_LATEST_VERSION = 3;
+
     class GraphInit{
         public:
             static void set_pseudo_constants();
             static void dbg_dump_pseudo_constants();
             static void init_base();
+            static void v_01_to_02();
+            static void v_02_to_03();
+            static void upgrade_step(unsigned int p_from_version);
             static QList<M1Env::SpecialItemID> cm_gram_attr_list; 
     };
     

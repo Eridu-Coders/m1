@@ -167,6 +167,8 @@ int main(int argc, char *argv[])
         }
         catch(const M1Env::M1Exception& e){
             qCDebug(g_cat_main).noquote() << "TEI XML load error" << e.code() << e.message();
+            // also on stdout: debug output is not visible in release builds
+            std::cout << "TEI XML load error " << e.code() << ": " << e.message().toStdString() << std::endl;
             return 1;
         } // std::string fileName = vm["template"].as<std::string>();
     }

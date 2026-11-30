@@ -71,7 +71,7 @@ void M1Store::StorageStatic::loadUtilites(MDB_txn *p_txn){
     l_key_val = CURRENT_VERSION;
     l_rc = mdb_get(p_txn, cm_dbi_util, &l_key, &l_data);
     if(l_rc == MDB_NOTFOUND)
-        cm_current_version = 0;
+        cm_current_version = 1;
     else
         cm_current_version = *((unsigned int *)(l_data.mv_data));
     qCDebug(g_cat_store) << QString("CURRENT_VERSION: ") +

@@ -7,11 +7,11 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QFile>
+#include <QIcon>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QLoggingCategory>
 
-#include "m1A_env.h"
 #include "m1B_store.h"
 #include "m1B_archive.h"
 #include "m1B_archive_internal.h"
@@ -783,6 +783,7 @@ QString M1Store::Archive::rollback(int p_count){
     bool l_specials_touched = false;
     MDB_txn* l_txn;
     E(mdb_txn_begin(StorageStatic::cm_lmdb_env, NULL, 0, &l_txn));
+
     for(const ParsedTx& l_tx : std::as_const(l_txs)){
         qCDebug(g_cat_archive) << "rolling back transaction" << l_tx.m_seq << l_tx.m_label;
         // string table / util operations, in reverse order
@@ -804,13 +805,16 @@ QString M1Store::Archive::rollback(int p_count){
             else if(l_op.m_type == REC_UTIL_U32 && l_op.m_key == TEI_EDITOR_FONT_SIZE)
                 StorageStatic::cm_tei_editor_font_size = l_op.m_before;
         }
+
         // item and special before-images (counters still at their "after" values --> all items addressable)
         for(const ParsedItem& l_item : std::as_const(l_tx.m_items))
             memcpy(static_cast<void*>(StorageStatic::getItemPointer_lv1(l_item.m_id)), l_item.m_before, ITEM_BYTES);
+
         for(const ParsedSpecial& l_special : std::as_const(l_tx.m_specials)){
             memcpy(static_cast<void*>(StorageStatic::getSpecialItemPointer(l_special.m_id)), l_special.m_before, SPECIAL_BYTES);
             l_specials_touched = true;
         }
+
         // counters (segments created by the transaction stay open: they are simply empty)
         StorageStatic::cm_next_item = l_tx.m_next_item_before;
         StorageStatic::cm_next_string = l_tx.m_next_string_before;
@@ -822,13 +826,16 @@ QString M1Store::Archive::rollback(int p_count){
     if(l_specials_touched){
         StorageStatic::cm_mnemonic_to_special.clear();
         StorageStatic::cm_item_id_to_special.clear();
+
         for(SpecialItemID i = 0; i < StorageStatic::cm_next_special; i++){
             SpecialItem* l_slot = StorageStatic::getSpecialItemPointer(i);
             StorageStatic::cm_mnemonic_to_special[l_slot->mnemonic()] = l_slot;
             if(l_slot->itemId() != G_VOID_ITEM_ID) StorageStatic::cm_item_id_to_special[l_slot->itemId()] = l_slot;
         }
+
         if(StorageStatic::cm_icon_path.size() > StorageStatic::cm_next_special)
             StorageStatic::cm_icon_path.resize(StorageStatic::cm_next_special);
+
         while(StorageStatic::cm_type_icon.size() > StorageStatic::cm_next_special){
             delete StorageStatic::cm_type_icon.last();
             StorageStatic::cm_type_icon.removeLast();

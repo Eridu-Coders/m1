@@ -42,7 +42,7 @@ M1Store::ItemID M1Store::StorageStatic::cm_next_item{0};
 M1Store::ItemID M1Store::StorageStatic::cm_next_string{0};
 M1Store::SpecialItemID M1Store::StorageStatic::cm_next_special{0};
 // current version of graph structure
-unsigned int M1Store::StorageStatic::cm_current_version{0};
+unsigned int M1Store::StorageStatic::cm_current_version{1};
 unsigned int M1Store::StorageStatic::cm_tei_editor_font_size{0};
 
 // Mnemonic --> SpecialItem* associative array
@@ -158,17 +158,6 @@ void M1Store::StorageStatic::storeSetUp(bool p_reset){
     M1Store::Archive::replayLog();
 
     // ------------------------------------ rest of init -------------------------------------------------------------------------
-    // version updates
-    qCDebug(g_cat_silence) << "version updates";
-    if(cm_current_version == 0)
-        version_0_to_1();
-    /*
-    if(cm_current_version == 1)
-        version_1_to_2();
-    if(cm_current_version == 2)
-        version_2_to_3();
-    */
-
     // suspend logging for the task below
     M1Env::EnvStatic::setSilentMode(true);
 
@@ -184,7 +173,15 @@ void M1Store::StorageStatic::storeSetUp(bool p_reset){
         if(l_slot->itemId() != M1Env::G_VOID_ITEM_ID) cm_item_id_to_special[l_slot->itemId()] = l_slot;
     }
     dbgSpecialDump();
+    M1Env::EnvStatic::setSilentMode(false);
 
+    // graph creation (empty graph) and version upgrades. Done after the special items maps pre-loading above
+    // because the upgrade methods retrieve items created by earlier versions through their mnemonics
+    if(cm_next_special == 0)
+        initBaseGraph();
+    upgradeGraph();
+
+    M1Env::EnvStatic::setSilentMode(true);
     // special items ID constants
     qCDebug(g_cat_store) << "set SpecialItemID constants";
     M1Env::GraphInit::set_pseudo_constants();
@@ -276,16 +273,41 @@ void M1Store::StorageStatic::storeShutDown(){
 }
 
 /**
- * @brief Version update for 0 to 1
+ * @brief Creation of a version 1 graph (called only if the graph is empty)
  *
  * Creates the basic structure of the graph root and associated nodes (Home, me, inboxes, ...) + basic types (ISA, ITO, etc.)
  */
-void M1Store::StorageStatic::version_0_to_1(){
-    M1_FUNC_ENTRY(g_cat_store, QString("Creating item-less basic types"))
+void M1Store::StorageStatic::initBaseGraph(){
+    M1_FUNC_ENTRY(g_cat_store, QString("Creating version 1 graph"))
     M1Env::GraphInit::init_base();
 
     M1Store::StorageStatic::mmapSync();
-    M1Store::StorageStatic::incrementCurrentVersion();
+    cm_current_version = 1;
+    M1_FUNC_EXIT
+}
+
+/**
+ * @brief Brings the graph from its current version up to M1Env::GraphInit::GRAPH_LATEST_VERSION
+ *
+ * Calls the generated M1Env::GraphInit::v_xx_to_yy() methods (through M1Env::GraphInit::upgrade_step()) one after the other.
+ * A version of 0 (graphs created before versioning) is considered to be version 1. The new version number is
+ * made durable by M1Store::Archive::startSession() (saveUtilities()), called later in storeSetUp()
+ */
+void M1Store::StorageStatic::upgradeGraph(){
+    M1_FUNC_ENTRY(g_cat_store, QString("Graph version upgrade from version %1 to %2").arg(cm_current_version).arg(M1Env::GRAPH_LATEST_VERSION))
+    if(cm_current_version == 0)
+        cm_current_version = 1;
+
+    if(cm_current_version > M1Env::GRAPH_LATEST_VERSION)
+        qCWarning(g_cat_store) << QString("Graph version (%1) is more recent than the latest version known to this code (%2)")
+                                      .arg(cm_current_version).arg(M1Env::GRAPH_LATEST_VERSION);
+
+    while(cm_current_version < M1Env::GRAPH_LATEST_VERSION){
+        qCDebug(g_cat_silence) << QString("Graph upgrade: version %1 --> %2").arg(cm_current_version).arg(cm_current_version + 1);
+        M1Env::GraphInit::upgrade_step(cm_current_version);
+        M1Store::StorageStatic::mmapSync();
+        incrementCurrentVersion();
+    }
     M1_FUNC_EXIT
 }
 

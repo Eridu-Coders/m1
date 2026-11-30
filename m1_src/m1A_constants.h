@@ -187,12 +187,15 @@ namespace M1Env{
     static const char* CONTACT_ID_ICON_PATH = "../m1_src/Icons/ContactID.svg";                  ///<
     static const char* EQUIVALENT_ICON_PATH = "../m1_src/Icons/Equivalent.svg";                 ///<
     static const char* WORKS_ICON_PATH = "../m1_src/Icons/work.svg";                            ///<
-/**@}*/ //end of IconPaths WORKS_ICON_PATH
+    static const char* LEXICON_ENTRY_ICON_PATH = "../m1_src/Icons/Lexicon_entry.svg";           ///<
+    static const char* LEXICON_FOLDR_ICON_PATH = "../m1_src/Icons/Folder_lexicon.svg";          ///<
+    static const char* LEXICON_OOCUR_ICON_PATH = "../m1_src/Icons/Lexicon_Occurrence.svg";      ///<
+    static const char* LEXICON_SENSE_ICON_PATH = "../m1_src/Icons/Lexicon_sense.svg";           ///< (no specific icon yet)
+/**@}*/ //end of IconPaths Lexicon_Occurrence
 
     static const bool SKIP_HEAVY_CHECKING = true; ///< true --> skip time-consuming Q_ASSERT in setType() and linkTo()
 } // end of M1Env namespace
 /**@}*/ //end of GlobDec
-
 
 /**
  * ***************************************************************************************************************************

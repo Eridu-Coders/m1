@@ -9,6 +9,7 @@
 #include "m1A_constants.h"
 #include "m1B_graph_init.h"
 #include "m1B_lv2_iterators.h"
+#include "m1C_interp.h"
 
 /**
  * @brief M1Store::TEIInterface::cm_text_root
@@ -36,6 +37,11 @@ bool M1Store::TEIInterface::cm_person_cache_loaded = false;
 QMap<QString, M1Store::PersonTEI> M1Store::TEIInterface::cm_list_person;
 QSet<QString> M1Store::TEIInterface::cm_person_done;
 int M1Store::TEIInterface::cm_cur_paragraph_number;
+QMap<QString, QString> M1Store::TEIInterface::cm_header_category;
+M1Store::Item_lv2* M1Store::TEIInterface::cm_work = nullptr;
+QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_folders;
+QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_entries;
+bool M1Store::TEIInterface::cm_lexicon_only = false;
 
 M1Store::Item_lv2* M1Store::TEIInterface::create_list(const QString& p_list_type){
     M1Store::Item_lv2* l_new_list = M1Store::Item_lv2::getNew(
@@ -662,6 +668,7 @@ void M1Store::TEIInterface::readListPerson(QXmlStreamReader& p_reader){
         }
         QString l_key = p_reader.attributes().value("xml:id").toString().trimmed();
         PersonTEI l_person;
+        l_person.m_type = p_reader.attributes().value("type").toString().trimmed();
         while(p_reader.readNextStartElement()){
             if(p_reader.name() == QString("persName")) l_person.m_names.append(readListPersName(p_reader));
             else if(p_reader.name() == QString("birth")) l_person.m_birth = readPersonDate(p_reader);
@@ -811,33 +818,17 @@ void M1Store::TEIInterface::loadPersonCache(){
 }
 
 /**
- * @brief Person node for a work author (<monogr>/<author xml:id="...">), created if necessary
+ * @brief Existing Person node for a work author (<monogr>/<author xml:id="...">)
  *
- * - key in <listPerson> --> getPersonFromKey()
- * - otherwise, existing Person with that NMTMK key
- * - otherwise, new Person: last word of the author text --> PERLN, the rest --> PERFN, key --> NMTMK
+ * No Person node is ever created here: Person nodes are only created through their lexicon entry (see lexiconOccurrence())
  *
  * @param p_key @xml:id (or @ref without '#') of the <author>; if empty, no Person is returned
- * @param p_text text of the <author> ("Nicolas Reimen")
- * @return the Person node (nullptr if no key)
+ * @return the Person node having this NMTMK key (nullptr if none)
  */
-M1Store::Item_lv2* M1Store::TEIInterface::getPersonForAuthor(const QString& p_key, const QString& p_text){
+M1Store::Item_lv2* M1Store::TEIInterface::getPersonForAuthor(const QString& p_key){
     if(p_key.length() == 0) return nullptr;
-    if(cm_list_person.contains(p_key)) return getPersonFromKey(p_key);
-
     loadPersonCache();
-    M1Store::Item_lv2* l_person = cm_person_by_key.value(p_key, nullptr);
-    if(l_person == nullptr){
-        l_person = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "");
-        l_person->setType(M1Env::PERS_TYPE_SIID);
-        QStringList l_words = p_text.simplified().split(' ', Qt::SkipEmptyParts);
-        if(l_words.size() > 0) l_person->setFieldEdge(l_words.takeLast(), M1Env::PERS_LAST_NAME_SIID);
-        if(l_words.size() > 0) l_person->setFieldEdge(l_words.join(" "), M1Env::PERS_FIRST_NAME_SIID);
-        l_person->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
-        cm_person_by_key[p_key] = l_person;
-        qCDebug(g_cat_tei).noquote() << QString("New Person (work author) [%1] %2").arg(p_key).arg(p_text);
-    }
-    return l_person;
+    return cm_person_by_key.value(p_key, nullptr);
 }
 
 /**
@@ -872,34 +863,27 @@ void M1Store::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_ti
 /**
  * @brief Connect the text root to the work it belongs to (from the header <monogr>): text --Belongs to--> work
  *
- * The work (type WORKS, label = title, TEXID = @xml:id of the <title>) is looked up among the existing works (by TEXID
- * if there is a key, by label otherwise). If it does not exist, it is created and linked to its author(s)
+ * The work (type WORKS, label = title, TEXID = @xml:id of the <title>) is looked up among the existing works (see
+ * findWork()). If it does not exist, it is created and linked to its author(s) if their Person node already exists
  * (work --Written by--> Person, see getPersonForAuthor()); an existing work is left as is.
  *
  * @param p_text the text root node
  * @param p_title work title
  * @param p_key @xml:id of the <monogr>/<title>
  * @param p_authors (key, text) of the <monogr>/<author> elements
+ * @return the work node (nullptr if no title)
  */
-void M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
-                                           const QList<std::pair<QString, QString>>& p_authors){
-    if(p_title.length() == 0 || p_text == nullptr) return;
+M1Store::Item_lv2* M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
+                                                         const QList<std::pair<QString, QString>>& p_authors){
+    if(p_title.length() == 0 || p_text == nullptr) return nullptr;
 
-    M1Store::Item_lv2* l_work = nullptr;
-    M1Store::Item_lv2* l_works_type = M1Store::Item_lv2::getExisting(M1Env::WORKS_SIID);
-    for(M1Store::Item_lv2_iterator l_it = l_works_type->getIteratorTop(); !l_it.beyondEnd() && l_work == nullptr; l_it.next())
-        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID)){
-            M1Store::Item_lv2* l_candidate = l_it.at()->getTarget_lv2();
-            if(p_key.length() > 0 ? l_candidate->getField(M1Env::TEI_XMLID_ATTR_SIID) == p_key : QString(l_candidate->text()) == p_title)
-                l_work = l_candidate;
-        }
-
+    M1Store::Item_lv2* l_work = findWork(p_title, p_key);
     if(l_work == nullptr){
         l_work = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_title.toUtf8().constData());
         l_work->setType(M1Env::WORKS_SIID);
         if(p_key.length() > 0) l_work->setFieldEdge(p_key, M1Env::TEI_XMLID_ATTR_SIID);
         for(const auto& l_author : p_authors){
-            M1Store::Item_lv2* l_person = getPersonForAuthor(l_author.first, l_author.second);
+            M1Store::Item_lv2* l_person = getPersonForAuthor(l_author.first);
             if(l_person != nullptr)
                 l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
         }
@@ -908,6 +892,24 @@ void M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QStr
 
     // chapters listed below the work in import order
     p_text->linkTo(l_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+    return l_work;
+}
+
+/**
+ * @brief Existing work node (type WORKS) having this TEXID key if p_key is not empty, this label otherwise
+ * @param p_title work title (<monogr>/<title> text)
+ * @param p_key @xml:id of the <monogr>/<title>
+ * @return the work node or nullptr if none
+ */
+M1Store::Item_lv2* M1Store::TEIInterface::findWork(const QString& p_title, const QString& p_key){
+    M1Store::Item_lv2* l_works_type = M1Store::Item_lv2::getExisting(M1Env::WORKS_SIID);
+    for(M1Store::Item_lv2_iterator l_it = l_works_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID)){
+            M1Store::Item_lv2* l_candidate = l_it.at()->getTarget_lv2();
+            if(p_key.length() > 0 ? l_candidate->getField(M1Env::TEI_XMLID_ATTR_SIID) == p_key : QString(l_candidate->text()) == p_title)
+                return l_candidate;
+        }
+    return nullptr;
 }
 
 /**
@@ -1040,16 +1042,481 @@ M1Store::Item_lv2* M1Store::TEIInterface::getPersonFromKey(const QString& p_key)
 }
 
 /**
- * @brief Link a <name> or <author> chunk to the corresponding Person node (Person --Owns--> chunk, chunk --Belongs to--> Person)
+ * \defgroup TEILexicon Per-work lexicon built from the <name>/<term>/<author> elements of TEI texts
  *
- * Nothing is done if the key is not the @xml:id of a <person> in the header <listPerson>
- *
- * @param p_chunk the <name> or <author> chunk
- * @param p_key its NMTMK key
+ * Each work gets 10 lexicon folders (LEXFL), grouped under an ordinary folder "Lexicon": "terms" + "name-xxx" (xxx = one of the 9 name types of the TEI conventions).
+ * Each key (NMTMK) met in a text of the work gets one lexicon entry (LEXEY) in the folder given by the header list defining
+ * the key. Entries are linked to their occurrences (chunks) by OCCLX edges (OCCLY reciprocal), in order of appearance.
+ * Person entries own the (shared) Person node of the key.
+ * @ingroup TEI
  */
-void M1Store::TEIInterface::linkChunkToPerson(M1Store::Item_lv2* p_chunk, const QString& p_key){
-    M1Store::Item_lv2* l_person = getPersonFromKey(p_key);
-    if(l_person != nullptr)
-        // occurrences in document order below the Person node
-        l_person->linkTo(p_chunk, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+/**@{*/
+
+/**
+ * @brief label of the ordinary folder (FOLDR) grouping the lexicon folders of a work
+ */
+const QString& M1Store::TEIInterface::lexiconRootLabel(){
+    static const QString ls_label("Lexicon");
+    return ls_label;
 }
+
+/**
+ * @brief lexicon categories, in folder order: "term" + the 9 name types
+ */
+const QStringList& M1Store::TEIInterface::lexiconCategories(){
+    static const QStringList ls_categories{"term", "place", "deity", "artifact", "people", "event", "ruler", "source", "prophet", "scholar"};
+    return ls_categories;
+}
+
+/**
+ * @brief label of the LEXFL folder of a category ("terms", "name-place", ...)
+ */
+QString M1Store::TEIInterface::lexiconFolderLabel(const QString& p_category){
+    return p_category == "term" ? QString("terms") : QString("name-%1").arg(p_category);
+}
+
+/**
+ * @brief label prefix of the entries of a category ("[term]", "[name/place]", ...)
+ */
+QString M1Store::TEIInterface::lexiconLabelPrefix(const QString& p_category){
+    return p_category == "term" ? QString("[term]") : QString("[name/%1]").arg(p_category);
+}
+
+/**
+ * @brief key of a <name>, <term> or <author>: @xml:id if present, otherwise @ref without its leading '#'
+ */
+QString M1Store::TEIInterface::nameTermKey(const QString& p_xml_id, const QString& p_ref){
+    QString l_key = p_xml_id.trimmed();
+    if(l_key.length() == 0){
+        l_key = p_ref.trimmed();
+        if(l_key.startsWith('#')) l_key.remove(0, 1);
+    }
+    return l_key;
+}
+
+/**
+ * @brief Read a header list (reader positioned on its start tag) and record the category of the keys it defines in cm_header_category
+ *
+ * Entries are the children of the list (<place>, <org>, <event>, <object>, <bibl>) carrying the @xml:id, or, for <list>, the
+ * first child of each <item> carrying one (<name>, <term>). The first definition of a key wins. On return, the reader is
+ * positioned on the end tag of the list.
+ *
+ * @param p_reader the XML reader
+ * @param p_list_tag the list tag (for messages)
+ * @param p_category the lexicon category of its entries
+ */
+void M1Store::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const QString& p_list_tag, const QString& p_category){
+    int l_count = 0;
+    while(p_reader.readNextStartElement()){
+        QString l_key = p_reader.attributes().value("xml:id").toString().trimmed();
+        if(p_reader.name() == QString("item")){
+            while(p_reader.readNextStartElement()){
+                if(l_key.length() == 0) l_key = p_reader.attributes().value("xml:id").toString().trimmed();
+                p_reader.skipCurrentElement();
+            }
+        }
+        else p_reader.skipCurrentElement();
+
+        if(l_key.length() == 0) continue;
+        if(cm_header_category.contains(l_key))
+            qCDebug(g_cat_tei).noquote() << QString("<%1> key [%2] already defined as %3 (first one kept)")
+                                                .arg(p_list_tag).arg(l_key).arg(cm_header_category[l_key]);
+        else{
+            cm_header_category[l_key] = p_category;
+            l_count += 1;
+        }
+    }
+    qCDebug(g_cat_tei).noquote() << QString("<%1> %2 %3 key(s)").arg(p_list_tag).arg(l_count).arg(p_category);
+}
+
+/**
+ * @brief Read-only pass over a TEI file, before anything is written to the graph
+ *
+ * Reads the header lists (cm_list_person, cm_header_category) and checks that the file can be imported. Errors (the import
+ * is aborted, all of them listed on stdout):
+ * - the text <title> has no @xml:id, or a text with this @xml:id has already been imported
+ * - no <monogr>/<title> (the lexicon belongs to the work)
+ * - a @ref of a <name>, <term> or <author> holds several keys
+ * - the key of a <name> or <term> is neither defined in the header lists nor already in the lexicon of the work
+ * - a key is defined in <listPerson> with a @type which is not a lexicon category
+ *
+ * - an <entry> of a <div type="lexicon"> has no @xml:id
+ * - lexicon-only file (all children of <body> are <div type="lexicon"> or <div type="bibliography">, cm_lexicon_only):
+ *   its work does not exist, or senses carrying its @xml:id (TEXID) already exist in the lexicon of the work
+ *
+ * Warnings (stdout):
+ * - <author> keys neither in <listPerson> nor in the lexicon of the work (chunk created, no lexicon entry)
+ * - <entry> keys with no lexicon entry in the work (senses skipped)
+ *
+ * <div type="bibliography"> is ignored
+ *
+ * @param p_file_path the TEI file
+ * @return the @xml:id of the text <title>
+ */
+QString M1Store::TEIInterface::preScan(const QString& p_file_path){
+    QFile l_fin_tei(p_file_path);
+    if (!l_fin_tei.open(QIODevice::ReadOnly | QIODevice::Text))
+        throw M1Env::M1Exception(QString("Failed to open file for reading: %1").arg(l_fin_tei.errorString()), 1042);
+    QXmlStreamReader l_reader(&l_fin_tei);
+
+    cm_list_person.clear();
+    cm_person_done.clear();
+    cm_header_category.clear();
+    // Person nodes may have been created/changed since the last import
+    cm_person_cache_loaded = false;
+
+    QStringList l_errors;
+    QString l_text_xml_id;
+    bool l_found_title = false;
+    QString l_work_title;
+    QString l_work_key;
+    QList<std::pair<QString, QString>> l_work_authors;
+    bool l_in_header = true;
+    // (tag, key, line) of the <name>, <term> and <author> elements of the text
+    QList<std::tuple<QString, QString, qint64>> l_body_keys;
+    // (key, line) of the <entry> elements of a <div type="lexicon">
+    QList<std::pair<QString, qint64>> l_entry_keys;
+    // <body> structure: lexicon-only file = all children of <body> are <div type="lexicon"> or <div type="bibliography">
+    bool l_in_body = false;
+    int l_body_depth = 0;
+    bool l_has_lexicon = false;
+    bool l_has_text = false;
+
+    static const QMap<QString, QString> ls_list_category{
+        {"listPlace", "place"}, {"listOrg", "people"}, {"listEvent", "event"}, {"listObject", "artifact"}, {"listBibl", "source"}};
+
+    while(!l_reader.atEnd()){
+        QXmlStreamReader::TokenType l_tt = l_reader.readNext();
+        if(l_tt == QXmlStreamReader::EndElement && l_reader.name() == QString("teiHeader")){
+            l_in_header = false;
+            continue;
+        }
+        if(l_tt == QXmlStreamReader::EndElement && l_in_body){
+            if(l_reader.name() == QString("body")) l_in_body = false;
+            else l_body_depth--;
+            continue;
+        }
+        if(l_tt != QXmlStreamReader::StartElement) continue;
+        QString l_tag = l_reader.name().toString();
+        if(l_in_body){
+            QString l_div_type = l_tag == "div" ? l_reader.attributes().value("type").toString() : QString();
+            if(l_body_depth == 0){
+                if(l_div_type == "lexicon") l_has_lexicon = true;
+                else if(l_div_type != "bibliography") l_has_text = true;
+            }
+            // the bibliography is skipped below (end tag consumed)
+            if(l_div_type != "bibliography") l_body_depth++;
+        }
+        else if(!l_in_header && l_tag == "body") l_in_body = true;
+
+        if(l_in_header){
+            if(l_tag == "monogr") readMonogr(l_reader, l_work_title, l_work_key, l_work_authors);
+            else if(l_tag == "listPerson"){
+                readListPerson(l_reader);
+                for(auto l_it = cm_list_person.constBegin(); l_it != cm_list_person.constEnd(); ++l_it)
+                    if(!cm_header_category.contains(l_it.key())) cm_header_category[l_it.key()] = l_it.value().m_type;
+            }
+            else if(ls_list_category.contains(l_tag)) readHeaderList(l_reader, l_tag, ls_list_category[l_tag]);
+            else if(l_tag == "list"){
+                QString l_type = l_reader.attributes().value("type").toString().trimmed();
+                if(lexiconCategories().contains(l_type)) readHeaderList(l_reader, QString("list type=\"%1\"").arg(l_type), l_type);
+                else l_reader.skipCurrentElement();
+            }
+            else if(l_tag.startsWith("list")) l_reader.skipCurrentElement();
+            // text title (same as the one retained by loadTeiInternal(): first <title> with no @type or @type="main")
+            else if(l_tag == "title" && !l_found_title){
+                QString l_type = l_reader.attributes().value("type").toString();
+                if(l_type == "main" || l_type.length() == 0){
+                    l_text_xml_id = l_reader.attributes().value("xml:id").toString().trimmed();
+                    l_found_title = true;
+                }
+            }
+        }
+        // <div type="bibliography">: ignored for the moment
+        else if(l_tag == "div" && l_reader.attributes().value("type") == QString("bibliography")) l_reader.skipCurrentElement();
+        // <entry> of a <div type="lexicon">: its senses go to the lexicon entry of its @xml:id (see loadLexiconDiv())
+        else if(l_tag == "entry"){
+            QString l_key = l_reader.attributes().value("xml:id").toString().trimmed();
+            if(l_key.length() == 0) l_errors.append(QString("line %1: <entry> without @xml:id").arg(l_reader.lineNumber()));
+            else l_entry_keys.append({l_key, l_reader.lineNumber()});
+        }
+        else if(l_tag == "name" || l_tag == "term" || l_tag == "author"){
+            QString l_ref = l_reader.attributes().value("ref").toString().trimmed();
+            if(l_ref.contains(QRegularExpression("\\s")))
+                l_errors.append(QString("line %1: <%2 ref=\"%3\"> holds several keys").arg(l_reader.lineNumber()).arg(l_tag).arg(l_ref));
+            else{
+                QString l_key = nameTermKey(l_reader.attributes().value("xml:id").toString(), l_ref);
+                if(l_key.length() > 0) l_body_keys.append({l_tag, l_key, l_reader.lineNumber()});
+            }
+        }
+    }
+    if(l_reader.hasError())
+        l_errors.append(QString("XML error line %1: %2").arg(l_reader.lineNumber()).arg(l_reader.errorString()));
+
+    // text identity
+    if(l_text_xml_id.length() == 0)
+        l_errors.append("the text <title> has no @xml:id");
+    else{
+        M1Store::Item_lv2* l_texts_type = M1Store::Item_lv2::getExisting(M1Env::TEXT_SIID);
+        for(M1Store::Item_lv2_iterator l_it = l_texts_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+            if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID) &&
+                l_it.at()->getTarget_lv2()->getField(M1Env::TEI_XMLID_ATTR_SIID) == l_text_xml_id){
+                l_errors.append(QString("a text with @xml:id \"%1\" has already been imported").arg(l_text_xml_id));
+                break;
+            }
+    }
+
+    // work and its existing lexicon entries
+    cm_lexicon_only = l_has_lexicon && !l_has_text;
+    if(l_work_title.length() == 0) l_errors.append("no <monogr>/<title>: unknown work, the lexicon cannot be built");
+    M1Store::Item_lv2* l_work = findWork(l_work_title, l_work_key);
+    loadLexicon(l_work, false);
+
+    // lexicon-only file: no text node --> it is the senses which carry the @xml:id of the file (see loadLexiconDiv())
+    if(cm_lexicon_only && l_text_xml_id.length() > 0){
+        if(l_work == nullptr)
+            l_errors.append(QString("lexicon-only file: work \"%1\" not found (its texts must be imported first)").arg(l_work_title));
+        bool l_found = false;
+        for(M1Store::Item_lv2* l_entry : std::as_const(cm_lex_entries)){
+            for(M1Store::Item_lv2_iterator l_it = l_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+                if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+                    l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID) &&
+                    l_it.at()->getTarget_lv2()->getField(M1Env::TEI_XMLID_ATTR_SIID) == l_text_xml_id){
+                    l_found = true;
+                    break;
+                }
+            if(l_found) break;
+        }
+        if(l_found) l_errors.append(QString("the lexicon of a file with @xml:id \"%1\" has already been imported").arg(l_text_xml_id));
+    }
+
+    // keys of the text
+    QSet<QString> l_reported;
+    QStringList l_warnings;
+    for(const auto& [l_tag, l_key, l_line] : l_body_keys){
+        if(l_reported.contains(l_key)) continue;
+        QString l_category = cm_header_category.value(l_key);
+        if(l_category.length() > 0 && !lexiconCategories().contains(l_category)){
+            l_errors.append(QString("line %1: <%2> key [%3] has header type \"%4\", which is not a lexicon category")
+                                .arg(l_line).arg(l_tag).arg(l_key).arg(l_category));
+            l_reported.insert(l_key);
+        }
+        else if(l_category.length() == 0 && !cm_lex_entries.contains(l_key)){
+            if(l_tag == "author")
+                l_warnings.append(QString("line %1: <author> key [%2] is not in <listPerson>: no lexicon entry").arg(l_line).arg(l_key));
+            else
+                l_errors.append(QString("line %1: <%2> key [%3] is neither defined in the header nor in the lexicon of the work")
+                                    .arg(l_line).arg(l_tag).arg(l_key));
+            l_reported.insert(l_key);
+        }
+    }
+
+    // lexicon definitions: entries with no lexicon entry in the work are skipped
+    for(const auto& [l_key, l_line] : l_entry_keys)
+        if(!cm_lex_entries.contains(l_key))
+            l_warnings.append(QString("line %1: <entry xml:id=\"%2\"> has no lexicon entry in the work: senses skipped").arg(l_line).arg(l_key));
+
+    for(const QString& l_warning : l_warnings) printf("WARNING: %s\n", l_warning.toUtf8().constData());
+    for(const QString& l_error : l_errors) printf("ERROR: %s\n", l_error.toUtf8().constData());
+    fflush(stdout);
+    if(l_errors.size() > 0)
+        throw M1Env::M1Exception(QString("%1: %2 error(s), import aborted").arg(p_file_path).arg(l_errors.size()), 1043);
+
+    return l_text_xml_id;
+}
+
+/**
+ * @brief Find the lexicon folders and entries of a work (cm_lex_folders, cm_lex_entries)
+ *
+ * The 10 lexicon folders (LEXFL) are grouped under an ordinary folder (FOLDR) labelled "Lexicon", at the top of the work:
+ * work --OWNS--> "Lexicon" (FOLDR) --OWNS--> "terms", "name-place", ... (LEXFL). The grouping folder is the first FOLDR
+ * child of the work owning LEXFL folders, or else the first one labelled "Lexicon"
+ *
+ * @param p_work the work (nothing found if nullptr)
+ * @param p_create_folders true --> missing folders (grouping folder and lexicon folders) are created, in category order
+ */
+void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders){
+    cm_lex_folders.clear();
+    cm_lex_entries.clear();
+    if(p_work == nullptr) return;
+
+    auto l_owns_lexfl = [](M1Store::Item_lv2* p_item){
+        for(M1Store::Item_lv2_iterator l_it = p_item->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+            if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+                l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_FOLDR_SIID))
+                return true;
+        return false;
+    };
+
+    // grouping folder
+    M1Store::Item_lv2* l_lexicon_root = nullptr;
+    M1Store::Item_lv2* l_labelled = nullptr;
+    for(M1Store::Item_lv2_iterator l_it = p_work->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::FOLDER_SIID)){
+            M1Store::Item_lv2* l_folder = l_it.at()->getTarget_lv2();
+            if(l_owns_lexfl(l_folder)){
+                l_lexicon_root = l_folder;
+                break;
+            }
+            if(l_labelled == nullptr && QString(l_folder->text()) == lexiconRootLabel()) l_labelled = l_folder;
+        }
+    if(l_lexicon_root == nullptr) l_lexicon_root = l_labelled;
+    if(l_lexicon_root == nullptr){
+        if(!p_create_folders) return;
+        l_lexicon_root = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconRootLabel().toUtf8().constData());
+        l_lexicon_root->setType(M1Env::FOLDER_SIID);
+        l_lexicon_root->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_top);
+    }
+
+    for(M1Store::Item_lv2_iterator l_it = l_lexicon_root->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_FOLDR_SIID)){
+            M1Store::Item_lv2* l_folder = l_it.at()->getTarget_lv2();
+            for(const QString& l_category : lexiconCategories())
+                if(QString(l_folder->text()) == lexiconFolderLabel(l_category) && !cm_lex_folders.contains(l_category))
+                    cm_lex_folders[l_category] = l_folder;
+        }
+
+    if(p_create_folders)
+        // reverse order + at_top --> category order at the top of the grouping folder
+        for(int i = lexiconCategories().size() - 1; i >= 0; i--){
+            const QString& l_category = lexiconCategories().at(i);
+            if(cm_lex_folders.contains(l_category)) continue;
+            M1Store::Item_lv2* l_folder = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconFolderLabel(l_category).toUtf8().constData());
+            l_folder->setType(M1Env::LEXICON_FOLDR_SIID);
+            l_folder->linkTo(l_lexicon_root, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_top);
+            cm_lex_folders[l_category] = l_folder;
+        }
+
+    for(M1Store::Item_lv2* l_folder : cm_lex_folders)
+        for(M1Store::Item_lv2_iterator l_it = l_folder->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+            if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID)){
+                M1Store::Item_lv2* l_entry = l_it.at()->getTarget_lv2();
+                QString l_key = l_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+                if(l_key.length() > 0) cm_lex_entries[l_key] = l_entry;
+            }
+    qCDebug(g_cat_tei).noquote() << QString("Lexicon: %1 folder(s), %2 existing entry(ies)").arg(cm_lex_folders.size()).arg(cm_lex_entries.size());
+}
+
+/**
+ * @brief true if the lexicon entry owns a Person node (its label is then made from the Person names, not from the text)
+ */
+bool M1Store::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
+    for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::PERS_TYPE_SIID))
+            return true;
+    return false;
+}
+
+/**
+ * @brief Register an occurrence (chunk) of a key in the lexicon of the current work
+ *
+ * The entry of the key is created if it does not exist yet (folder given by the header category of the key, label = category
+ * prefix, completed by updateLexiconLabel() for non-person entries). Person entries (key in <listPerson>, not a deity) own the
+ * Person node of the key (created if no Person has this key, otherwise shared); their label (prefix + Person names) is
+ * refreshed the first time the key is met in an import, after the Person node has been completed with the <listPerson> data.
+ * The language of the entry is that of the first occurrence having an @xml:lang. The occurrence is linked to the entry
+ * (entry --OCCLX--> chunk, OCCLY reciprocal), after the previous ones.
+ *
+ * @param p_chunk the <name>, <term> or <author> chunk
+ * @param p_key its key ("" --> nothing done)
+ * @param p_lang its @xml:lang ("" if none)
+ * @return the entry, or nullptr if none (no key, or <author> with no <listPerson> data, see preScan())
+ */
+M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang){
+    if(p_key.length() == 0 || cm_work == nullptr) return nullptr;
+
+    QString l_category = cm_header_category.value(p_key);
+    bool l_has_person_data = cm_list_person.contains(p_key) && l_category != "deity";
+
+    M1Store::Item_lv2* l_entry = cm_lex_entries.value(p_key, nullptr);
+    bool l_new = (l_entry == nullptr);
+    if(l_new){
+        if(!cm_lex_folders.contains(l_category)) return nullptr;
+        l_entry = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconLabelPrefix(l_category).toUtf8().constData());
+        l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
+        l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
+        // entries in order of appearance in their folder
+        l_entry->linkTo(cm_lex_folders[l_category], M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+        cm_lex_entries[p_key] = l_entry;
+        qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2").arg(p_key).arg(lexiconFolderLabel(l_category));
+    }
+
+    if(l_has_person_data && !cm_person_done.contains(p_key) && (l_new || isPersonEntry(l_entry))){
+        // created, or completed with the <listPerson> data of this file
+        M1Store::Item_lv2* l_person = getPersonFromKey(p_key);
+        if(l_new) l_entry->linkTo(l_person, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+        QString l_label = QString(l_entry->text());
+        QString l_prefix = l_label.left(l_label.indexOf(']') + 1);
+        l_entry->setText_lv1(QString("%1 %2").arg(l_prefix).arg(M1MidPlane::PersonInterp::namesText(l_person)));
+    }
+
+    if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
+        l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
+
+    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    return l_entry;
+}
+
+/**
+ * @brief Label of a non-person lexicon entry: prefix + the longest text found so far in its occurrences
+ * @param p_entry the entry (nothing done for person entries)
+ * @param p_text text of the current occurrence
+ */
+void M1Store::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text){
+    if(isPersonEntry(p_entry)) return;
+    QString l_text = p_text.simplified();
+    QString l_label = QString(p_entry->text());
+    QString l_prefix = l_label.left(l_label.indexOf(']') + 1);
+    if(l_text.length() > l_label.mid(l_prefix.length()).trimmed().length())
+        p_entry->setText_lv1(QString("%1 %2").arg(l_prefix).arg(l_text));
+}
+
+/**
+ * @brief Lexicon definitions: <div type="lexicon"> (the reader is on its start tag, and is left on its end tag)
+ *
+ * Each <entry> is matched to the lexicon entry (LEXEY) of the current work having its @xml:id as key. Each of its <sense>
+ * becomes a sense node (LXSNS) owned by the lexicon entry, right below its auto edge (in document order): label = text of the <sense>, TEINA field
+ * = its @n, TEXID field = p_source_xml_id. <entry> @n/@type, <form>, <xr> and <head> are ignored. Entries with no lexicon entry are skipped (warned by preScan())
+ */
+void M1Store::TEIInterface::loadLexiconDiv(QXmlStreamReader& p_reader, const QString& p_source_xml_id){
+    int l_depth = 1; // nested <div> (category divs)
+    M1Store::Item_lv2* l_entry = nullptr;
+    // OWNS edge of the last sense created for the current entry (nullptr --> next one goes right below the auto edge)
+    M1Store::Item_lv2* l_last_sense_edge = nullptr;
+    int l_sense_count = 0;
+    while(!p_reader.atEnd()){
+        QXmlStreamReader::TokenType l_tt = p_reader.readNext();
+        QStringView l_tag = p_reader.name();
+        if(l_tt == QXmlStreamReader::EndElement && l_tag == QString("div")){
+            if(--l_depth == 0) break;
+        }
+        else if(l_tt != QXmlStreamReader::StartElement) continue;
+        else if(l_tag == QString("div")) l_depth++;
+        else if(l_tag == QString("entry")){
+            l_entry = cm_lex_entries.value(p_reader.attributes().value("xml:id").toString().trimmed(), nullptr);
+            l_last_sense_edge = nullptr;
+        }
+        else if(l_tag == QString("sense")){
+            QString l_n = p_reader.attributes().value("n").toString().trimmed();
+            QString l_text = p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
+            if(l_entry == nullptr) continue;
+            M1Store::Item_lv2* l_sense = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_text.toUtf8().constData());
+            l_sense->setType(M1Env::LEXICON_SENSE_SIID);
+            if(l_n.length() > 0) l_sense->setFieldEdge(l_n, M1Env::TEI_N_ATTR_SIID);
+            // provenance (@xml:id of the file title): duplicate import check of lexicon-only files, see preScan()
+            if(p_source_xml_id.length() > 0) l_sense->setFieldEdge(p_source_xml_id, M1Env::TEI_XMLID_ATTR_SIID);
+            // senses at the top of the entry, in document order: first one right below the auto edge, the others below the previous one
+            l_last_sense_edge = l_last_sense_edge == nullptr ?
+                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, InsertionPoint::below_auto, InsertionPoint::at_bottom) :
+                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, InsertionPoint::below_specified, InsertionPoint::at_bottom, l_last_sense_edge);
+            l_sense_count++;
+        }
+        // <head>, <form>, <xr> ignored
+        else p_reader.skipCurrentElement();
+    }
+    qCDebug(g_cat_tei).noquote() << QString("<div type=\"lexicon\">: %1 sense(s) created").arg(l_sense_count);
+}
+
+/**@}*/ //end of TEILexicon

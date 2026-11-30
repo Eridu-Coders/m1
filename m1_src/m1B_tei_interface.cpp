@@ -33,7 +33,7 @@ void M1Store::TEIInterface::loadTeiGeneric(const QString& p_file_path){
     if(QFile::exists(p_file_path)){
         loadTeiInternal(p_file_path);
     }
-    else qCDebug(g_cat_tei) << p_file_path << " does not exist";
+    else throw M1Env::M1Exception(QString("%1 does not exist").arg(p_file_path), 1044);
 }
 
 /**
@@ -631,11 +631,7 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
  * @return the key ("" if none)
  */
 QString M1Store::TEIInterface::setNameTermKey(M1Store::Item_lv2* p_chunk, const QString& p_xml_id, const QString& p_ref){
-    QString l_key = p_xml_id.trimmed();
-    if(l_key.length() == 0){
-        l_key = p_ref.trimmed();
-        if(l_key.startsWith('#')) l_key.remove(0, 1);
-    }
+    QString l_key = nameTermKey(p_xml_id, p_ref);
     if(l_key.length() > 0) p_chunk->setFieldEdge(l_key, M1Env::TEI_NAME_TERM_KEY_SIID);
     return l_key;
 }
@@ -650,6 +646,8 @@ QString M1Store::TEIInterface::setNameTermKey(M1Store::Item_lv2* p_chunk, const 
  */
 void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_validate_only){
     qCDebug(g_cat_tei).noquote() << "loadTeiGeneric() loading file:" << p_file_path;
+    // read-only checks + header lists (<listPerson>, other lists --> lexicon categories). Throws if the file cannot be imported
+    QString l_text_xml_id = preScan(p_file_path);
     QFile l_fin_tei(p_file_path);
     qCDebug(g_cat_tei) << "Exists: " << l_fin_tei.exists();
 
@@ -669,11 +667,6 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
     // running count of <note> elements since the beginning of the text, used as @n when it is missing
     int l_note_number = 1;
     cm_cur_paragraph_number = 1;
-    // Person nodes may have been created/changed since the last import
-    cm_person_cache_loaded = false;
-    // <person> data from the header <listPerson> (Person nodes are created only for keys found there)
-    cm_list_person.clear();
-    cm_person_done.clear();
 
     // header <monogr>: the work this text belongs to
     QString l_work_title;
@@ -717,10 +710,7 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
         // work this text belongs to (title, author(s)) --> see linkTextToWork() below
         if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "monogr")
             readMonogr(l_xml_reader, l_work_title, l_work_key, l_work_authors);
-        // persons list --> cm_list_person (used to create Person nodes for <name>/<author> keys)
-        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "listPerson")
-            readListPerson(l_xml_reader);
-        // other lists (<listBibl>, <listPlace>, <listOrg>, <listEvent>, ...) ignored for the moment. Skipped entirely so that
+        // header lists (<listPerson>, <listPlace>, <list type="term">, ...) already read by preScan(). Skipped entirely so that
         // the <title>/<author> elements they contain are not mistaken for those of the text
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name.startsWith(QString("list")))
             l_xml_reader.skipCurrentElement();
@@ -797,10 +787,27 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
                 .arg(l_sub_title.length() > 0 ? " [" + l_sub_title + "]" : "")
                 .arg(l_author_main);
 
+            // lexicon-only file (see preScan()): no text node, only the lexicon definitions of the work
+            if(cm_lexicon_only){
+                cm_text_root = nullptr;
+                cm_work = findWork(l_work_title, l_work_key);
+                loadLexicon(cm_work, true);
+                while(!l_xml_reader.atEnd()){
+                    QXmlStreamReader::TokenType l_tt_lx = l_xml_reader.readNext();
+                    if(l_tt_lx != QXmlStreamReader::StartElement || l_xml_reader.name() != QString("div")) continue;
+                    QString l_div_type = l_xml_reader.attributes().value("type").toString();
+                    if(l_div_type == "lexicon") loadLexiconDiv(l_xml_reader, l_text_xml_id);
+                    else if(l_div_type == "bibliography") l_xml_reader.skipCurrentElement(); // ignored for the moment
+                }
+                return;
+            }
             // + m_author_list as built above
             create_text(l_title, l_alt_title, l_sub_title, l_author_main);
-            // after create_text() so that <listPerson> (read in the meantime) is available for the work author(s)
-            linkTextToWork(cm_text_root, l_work_title, l_work_key, l_work_authors);
+            // text identity (checked by preScan(): no text with this @xml:id in the graph)
+            cm_text_root->setFieldEdge(l_text_xml_id, M1Env::TEI_XMLID_ATTR_SIID);
+            cm_work = linkTextToWork(cm_text_root, l_work_title, l_work_key, l_work_authors);
+            // lexicon folders of the work (created if needed) and its existing entries
+            loadLexicon(cm_work, true);
             break; // from <teiHeader> loop
         }
     }
@@ -841,6 +848,12 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
         }
 
         if(l_picture_path_pending && l_tt == QXmlStreamReader::StartElement && !(l_tok_name == "graphic")) throw M1Env::M1Exception("<figure> not followed by <graphic>", 1040);
+        // <div type="lexicon">: definitions of the lexicon entries of the work (consumed up to its </div>)
+        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "div" && l_xml_reader.attributes().value("type") == QString("lexicon"))
+            loadLexiconDiv(l_xml_reader, l_text_xml_id);
+        // <div type="bibliography">: ignored for the moment
+        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "div" && l_xml_reader.attributes().value("type") == QString("bibliography"))
+            l_xml_reader.skipCurrentElement();
         // <div>
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "div"){
             QString l_type = l_xml_reader.attributes().value("type").toString();
@@ -1046,7 +1059,11 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             if(l_unit.length() > 0) l_chunk->setFieldEdge(l_unit, M1Env::TEI_UNIT_ATTR_SIID);
             if(l_target.length() > 0) l_chunk->setFieldEdge(l_target, M1Env::TEI_TARGET_ATTR_SIID);
             if(l_ref.length() > 0) l_chunk->setFieldEdge(l_ref, M1Env::TEI_REF_ATTR_SIID);
-            if(l_tag == "author") linkChunkToPerson(l_chunk, setNameTermKey(l_chunk, l_xml_id, l_ref));
+            // <author> --> occurrence of the lexicon entry of its person (none if not in <listPerson>, see preScan())
+            if(l_tag == "author"){
+                M1Store::Item_lv2* l_entry = lexiconOccurrence(l_chunk, setNameTermKey(l_chunk, l_xml_id, l_ref), l_lang);
+                if(l_entry != nullptr) updateLexiconLabel(l_entry, l_text);
+            }
             // no Characters token for this text will reach the main loop --> add it to the enclosing label here
             cm_tei_elements_stack.top().appendText(l_text);
 
@@ -1091,15 +1108,17 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             M1Store::Item_lv2* l_chunk = create_chunk(QString("[%1]").arg(l_tag), l_tag, l_type, l_attr_n, "", l_rend, "", l_lang);
             // @level: <title> in a <bibl> (m = monograph, j = journal, a = article, ...)
             if(l_level.length() > 0) l_chunk->setFieldEdge(l_level, M1Env::TEI_LEVEL_ATTR_SIID);
-            // key of <name> and <term> (not <title>)
+            // key of <name> and <term> (not <title>) --> occurrence of its lexicon entry
+            M1Store::Item_lv2* l_lex_entry = nullptr;
             if(l_tag != "title"){
                 QString l_key = setNameTermKey(l_chunk,
                                                l_xml_reader.attributes().value("xml:id").toString(),
                                                l_xml_reader.attributes().value("ref").toString());
-                // <name> with a "LAST-NAME_First_name" key --> linked to its Person node
-                if(l_tag == "name") linkChunkToPerson(l_chunk, l_key);
+                l_lex_entry = lexiconOccurrence(l_chunk, l_key, l_lang);
             }
             cm_tei_elements_stack.push(TEIStackLevel(l_entity_type, l_chunk));
+            // label of the entry completed when the element closes (its text is only known then)
+            cm_tei_elements_stack.top().setLexEntry(l_lex_entry);
             qCDebug(g_cat_tei).noquote() << cm_indent << QString("<%1 type=%2 n=%3 xml:lang=%4> start").arg(l_tag).arg(l_type).arg(l_attr_n).arg(l_lang);
             cm_indent += QString(" ").repeated(l_indent_count);
         }
@@ -1107,6 +1126,7 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             QString l_tag = l_tok_name.toString();
             QString l_joined_text = cm_tei_elements_stack.top().joinedText();
             cm_tei_elements_stack.top().item()->setText_lv1(QString("[%1] %2").arg(l_tag).arg(l_joined_text));
+            if(cm_tei_elements_stack.top().lexEntry() != nullptr) updateLexiconLabel(cm_tei_elements_stack.top().lexEntry(), l_joined_text);
             cm_tei_elements_stack.pop();
             // the text of this element is also part of the text of its parent (e.g. <name> inside <title>)
             if(!cm_tei_elements_stack.empty()) cm_tei_elements_stack.top().appendText(l_joined_text);

@@ -16,6 +16,7 @@
 #include <QPointer>
 #include <QFormLayout>
 #include <QPushButton>
+#include <QPlainTextEdit>
 
 #include <memory>
 
@@ -571,9 +572,10 @@ private:
     QComboBox* m_new_contact_type = nullptr;
     std::vector<ContactRow> m_contact_rows;
 
-    QString namesText() const;
+    QString namesText() const{return namesText(m_myself);}
     static QString localizedDates(const QString& p_text);
 public:
+    static QString namesText(const M1Store::Item_lv2* p_person);
     static QString shortName(const M1Store::Item_lv2* p_person);
 private:
     void populateContacts();
@@ -592,6 +594,42 @@ public slots:
     void toggle_mode(bool p_full);
     void add_contact();
     void delete_contact(M1Store::Item_lv2* p_edge);
+};
+
+/**
+ * @brief Interp for lexicon entries (LEXEY): dictionary-like display (headword, category, language, numbered senses) and
+ * edit form (label, senses (LXSNS) text; senses can be added at the bottom of the list or deleted, with renumbering)
+ */
+class LexiconEntryInterp : public Interp{
+    Q_OBJECT
+private:
+    /// widgets of one sense row of the edit form
+    struct SenseRow{
+        M1Store::Item_lv2* m_sense = nullptr;
+        M1Store::Item_lv2* m_edge = nullptr;     ///< OWNS edge from this entry to the sense
+        QPlainTextEdit* m_text = nullptr;
+    };
+
+    QPointer<QWidget> m_form;
+    QPlainTextEdit* m_label_edit = nullptr;
+    QVBoxLayout* m_senses_layout = nullptr;
+    std::vector<SenseRow> m_sense_rows;
+
+    QList<M1Store::Item_lv2*> senseEdges() const;
+    void populateSenses();
+    void saveSenseRows();
+    void refreshTree();
+public:
+    static LexiconEntryInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
+
+    LexiconEntryInterp(M1Store::Item_lv2* p_myself);
+    virtual QString className() {return "LexiconEntryInterp";}
+    virtual QString getHtmlVirtual();
+    virtual QWidget* get_edit_widget();
+public slots:
+    void save_entry();
+    void add_sense();
+    void delete_sense(M1Store::Item_lv2* p_edge);
 };
 
 class TEI_Container : public Interp{
