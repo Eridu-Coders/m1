@@ -318,6 +318,25 @@ M1Store::Item_lv2* M1Store::Item_lv2::findFieldEdge(const SpecialItem* p_field_t
  * @param p_all true --> concatenate all field contents of the given type(s)
  * @return the contents
  */
+/**
+ * @brief sets the search string of a full vertex to its label followed by the values of all its fields (simple edges),
+ * in edge ring order, " | " separated. Owned nodes (e.g. the contact IDs of a person) are not included.
+ * Not written if unchanged
+ */
+void M1Store::Item_lv2::updateSearchStringFromFields(){
+    if(!isFullVertex()) return;
+    QStringList l_parts;
+    QString l_label = QString(text()).trimmed();
+    if(l_label.length() > 0) l_parts.append(l_label);
+    for(Item_lv2_iterator l_it = this->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isSimpleEdge()){
+            QString l_value = QString(l_it.at()->text()).trimmed();
+            if(l_value.length() > 0) l_parts.append(l_value);
+        }
+    QString l_search = l_parts.join(" | ");
+    if(l_search != searchString()) setSearchString_lv1(l_search);
+}
+
 QString M1Store::Item_lv2::getField(const SpecialItem* p_field_type_si, const SpecialItem* p_field_type2_si, const bool p_all) const {
     M1_FUNC_ENTRY(g_cat_lv2_members, QString("Getting %3 of type [%1]%2")
                       .arg(M1Store::StorageStatic::getSpecialItemPointer(p_field_type_si->specialId())->mnemonic())

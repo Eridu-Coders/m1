@@ -191,7 +191,16 @@ namespace M1Env{
     static const char* LEXICON_FOLDR_ICON_PATH = "../m1_src/Icons/Folder_lexicon.svg";          ///<
     static const char* LEXICON_OOCUR_ICON_PATH = "../m1_src/Icons/Lexicon_Occurrence.svg";      ///<
     static const char* LEXICON_SENSE_ICON_PATH = "../m1_src/Icons/Lexicon_sense.svg";           ///< (no specific icon yet)
-/**@}*/ //end of IconPaths Lexicon_Occurrence
+
+    static const char* SAVE_ICON_PATH = "../m1_src/Icons/save.svg";                             ///<
+    static const char* UNDO_ICON_PATH = "../m1_src/Icons/undo.svg";                             ///<
+    static const char* SUBTITLE_ICON_PATH = "../m1_src/Icons/subtitle.svg";                     ///<
+    static const char* ADD_NAME_ICON_PATH = "../m1_src/Icons/names.svg";                        ///<
+    static const char* ADD_TERM_ICON_PATH = "../m1_src/Icons/terms.svg";                        ///<
+    static const char* BACK_ICON_PATH = "../m1_src/Icons/back.svg";                             ///<
+    static const char* HOME_ICON_PATH = "../m1_src/Icons/home.svg";                             ///<
+    static const char* FORWARD_ICON_PATH = "../m1_src/Icons/forward.svg";                       ///<
+/**@}*/ //end of IconPaths
 
     static const bool SKIP_HEAVY_CHECKING = true; ///< true --> skip time-consuming Q_ASSERT in setType() and linkTo()
 } // end of M1Env namespace

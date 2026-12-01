@@ -199,6 +199,7 @@ using namespace M1Env;
         void setLastmodDate_lv0(const QDateTime& p_date);
         void setIncomingEdges_lv0(const ItemCounter p_incoming_edges);
         void setText_lv0(const QString& p_text);
+        void setSearchString_lv0(const QString& p_search_string);
 
         // void setType_member_si_id(const unsigned int p_index, const SpecialItemID p_type);
         // void setType_member_item_id(const ItemID p_type_item_id);
@@ -228,6 +229,8 @@ using namespace M1Env;
         QDateTime creationDate() const;
         QDateTime lastmodDate() const;
         StringID string_id() const;
+        StringID searchString_id() const;
+        QString searchString() const;
         ItemCounter incomingEdges() const;
         char* text() const;
 

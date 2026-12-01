@@ -1000,6 +1000,35 @@ char* M1Store::Item_lv0::text() const {
     M1_FUNC_EXIT
     return l_ret;
 }
+/**
+ * @brief search string ID (full vertices only, G_VOID_ITEM_ID for the others or if none)
+ */
+M1Env::StringID M1Store::Item_lv0::searchString_id() const{
+    return (m_flags & ITEM_NATURE_MASK) == FULL_VERTEX ? p.v.f.m_search_string_id : G_VOID_ITEM_ID;
+}
+
+/**
+ * @brief search string of a full vertex (stored in the LMDB string table), "" if none
+ */
+QString M1Store::Item_lv0::searchString() const{
+    StringID l_id = searchString_id();
+    // retrieveString() returns a static buffer --> copied at once
+    return l_id == G_VOID_ITEM_ID ? QString() : QString::fromUtf8(M1Store::StorageStatic::retrieveString(l_id));
+}
+
+/**
+ * @brief replaces the search string of a full vertex (the previous one, if any, is freed). Empty --> no search string
+ */
+void M1Store::Item_lv0::setSearchString_lv0(const QString& p_search_string){
+    M1_FUNC_ENTRY(g_cat_lv0_members, QString("Setting search string: %1").arg(p_search_string))
+    Q_ASSERT_X((m_flags & ITEM_NATURE_MASK) == FULL_VERTEX, "Item_lv0::setSearchString_lv0()", "search strings are for full vertices only");
+    if(p.v.f.m_search_string_id != G_VOID_ITEM_ID){
+        M1Store::StorageStatic::freeString(p.v.f.m_search_string_id);
+        p.v.f.m_search_string_id = G_VOID_ITEM_ID;
+    }
+    if(p_search_string.length() > 0) p.v.f.m_search_string_id = M1Store::StorageStatic::storeString(p_search_string);
+    M1_FUNC_EXIT
+}
 /** @} end group TextLv0 */
 //**************************************************************************************************************************
 

@@ -405,11 +405,15 @@ g_special_vertices = [
        ('_ITO_', 'Type of',                   ['SI_IS_TYPE', 'SI_EDGE_TYPE',
                                                'SI_IS_SELECTABLE'],                        'ITO_ICON_PATH',              'ITO_SIID'),                       'Special Vertex ID (Edge type) of type edges'],
     # --------------------------- WROTE / WRTBY ---------------------------
-    [1, 'WROTE', 'Wrote',                     ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WROTE_ICON_PATH',      'TEXT_WROTE_SIID',
-       ('WRTBY', 'Written by',                ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'TEXT_WRITTEN_BY_ICON_PATH', 'TEXT_WRITTEN_BY_SIID'),            'Special Vertex ID (Edge type) wrote / written by'],
-    # --------------------------- WROTE / WRTBY ---------------------------
-    [1, 'EQV_1', 'Equivalent (1)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_1_SIID',
-       ('EQV_2', 'Equivalent (2)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'EQUIVALENT_ICON_PATH',      'EQUIVALENT_2_SIID'),               'Special Vertex ID (Edge type) equivalence relation'],
+    [1, 'WROTE', 'Wrote',                     ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'TEXT_WROTE_ICON_PATH',      'TEXT_WROTE_SIID',
+       ('WRTBY', 'Written by',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'TEXT_WRITTEN_BY_ICON_PATH', 'TEXT_WRITTEN_BY_SIID'),            'Special Vertex ID (Edge type) wrote / written by'],
+    # --------------------------- EQV_1 / EQV_2 ---------------------------
+    [1, 'EQV_1', 'Equivalent (1)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'EQUIVALENT_ICON_PATH',      'EQUIVALENT_1_SIID',
+       ('EQV_2', 'Equivalent (2)',            ['SI_IS_TYPE', 'SI_EDGE_TYPE',
+                                               'SI_IS_SELECTABLE'],                        'EQUIVALENT_ICON_PATH',      'EQUIVALENT_2_SIID'),               'Special Vertex ID (Edge type) equivalence relation'],
     # --------------------------- DS from / to ----------------------------
     [1, 'DTSDN', 'Data source from',          ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_FROM_SIID',
        ('DTSUP', 'Data source to',            ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'DATA_SOURCE_ICON_PATH',     'DATA_SOURCE_TO_SIID'),             'Special Vertex ID (Edge type) DS from / to'],
@@ -428,9 +432,8 @@ g_special_vertices = [
     [1, 'WFORM', 'Word form',                 'SI_IS_TYPE | SI_IS_ICON_TYPE',              'WFORM_ICON_PATH',           'WFORM_SIID', None,                 'Special Vertex ID (Vertex type) of word form vertices'],
     [1, 'URLNK', 'URL link',                  'SI_IS_TYPE',                                'TEXT_URL_LINK_ICON_PATH',   'TEXT_URL_LINK_SIID', None,         'Special Vertex ID (Vertex type) Url link'],
     # Edge types
-    [1, 'AUTO_', 'Auto edge',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'AUTO_ICON_PATH',             'AUTO_SIID', None,                 'Special Vertex ID (Edge type) of AUTO edges'],
-    [1, 'OCCUR', 'Occurrence',                ['SI_IS_TYPE', 'SI_EDGE_TYPE',
-                                               'SI_IS_SPECIAL_EDGE'],                      'OCCURRENCE_ICON_PATH',      'OCCUR_SIID', None,                 'Special Vertex ID (Edge type) of form occurrence edges'],
+    [1, 'AUTO_', 'Auto edge',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'AUTO_ICON_PATH',            'AUTO_SIID', None,                 'Special Vertex ID (Edge type) of AUTO edges'],
+    [1, 'OCCUR', 'Occurrence',                ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'OCCURRENCE_ICON_PATH',      'OCCUR_SIID', None,                 'Special Vertex ID (Edge type) of form occurrence edges'],
     [1, 'OCCIN', 'Occurs in',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE',],             'OCCURRENCE_ICON_PATH',      'OCCURS_IN_SIID', None,             'Special Vertex ID (Edge type) of form to point of occurrence edges'],
     # Fields
     [1, 'SLKNM', 'Sloka number',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEXT_SLOKA_NUMBER_SIID', None,     'sloka number field'],
@@ -567,6 +570,8 @@ g_vertices = [
                                                                                                                       'SI_IS_SELECTABLE'],                'LEXICON_FOLDR_ICON_PATH','LEXICON_FOLDR_SIID'],
     [3, 'Lexicon Sense',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LXSNS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'LEXICON_SENSE_ICON_PATH','LEXICON_SENSE_SIID'],
+    [4, 'TEI Subtitle',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                      'SI_IS_SELECTABLE'],                'SUBTITLE_ICON_PATH',     'SUBTITLE_SIID'],
     [1, 'Book (type)',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTBK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'BOOK_ICON_PATH',         'TEXT_BOOK_SIID'],
     [1, 'Chapter (type)',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTCH', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CHAPTER_ICON_PATH',      'TEXT_CHAPTER_SIID'],
     [1, 'Sentence (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXSNT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'SENTENCE_ICON_PATH',     'TEXT_SENTENCE_SIID'],
@@ -578,7 +583,7 @@ g_vertices = [
     [1, 'Highlight Chunk',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHCK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "HL_CHUNK_ICON_PATH",     'TEXT_HIGHLIGHT_CHUNK_SIID'],
     [1, 'Sloka folder',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'SKFLD', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  "SLOKA_FOLDER_ICON_PATH", 'TEXT_SLOKA_FLDR_SIID'],
     [1, 'Highlight Quotation (type)',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXHQT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
-                                                                                                                      'SI_EDGE_TYPE', 'SI_IS_SELECTABLE'], "HL_QUOTE_ICON_PATH",    'TEXT_HIGHLIGHT_QUOTE_SIID'],
+                                                                                                                      'SI_EDGE_TYPE'],                   "HL_QUOTE_ICON_PATH",    'TEXT_HIGHLIGHT_QUOTE_SIID'],
     [1, 'Sloka Lines (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLKLN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_LINE_ICON_PATH', 'TEXT_SLOKA_LINE_SIID'],
     [1, 'INRIA Dictionary Reference',   ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'INRIA', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'FOLDER_ICON_PATH', 'TEXT_WORD_DREF_INRIA_SIID'],
     [1, 'Sloka Translation (type)',     ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLTRN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_TRANSLATION_ICON_PATH', 'TEXT_SLOKA_TRANSLATION_SIID'],
@@ -587,6 +592,14 @@ g_vertices = [
     [1, 'WfW Translation Unit (type)',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TRLUN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_UNIT_ICON_PATH', 'TEXT_WFW_UNIT_SIID'],
     [1, 'WfW Form (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'WFFRM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_FORM_ICON_PATH', 'TEXT_WFW_FORM_SIID'],
 ]
+
+# hand-written data migrations: graph version --> C++ statement run when the graph is upgraded to that version
+# (from GraphInit::data_migration_step(), called by StorageStatic::storeSetUp() AFTER set_pseudo_constants(), so that the
+# migration code can use the *_SIID constants; the structural upgrade steps v_xx_to_yy() run before). A version may have only
+# a data migration (no new rows): its v_xx_to_yy() is then empty
+g_data_migrations = {
+    5: 'M1Store::StorageStatic::migratePersonSearchStrings(); // search strings (label + fields) of the existing Person nodes',
+}
 
 g_declaration_template = """
 #include "m1A_constants.h"
@@ -1121,7 +1134,7 @@ if __name__ == '__main__':
     # print(l_initialization)
 
     # versions
-    l_version_set = {l_row[0] for l_row in g_special_vertices} | {l_row[0] for l_row in g_vertices}
+    l_version_set = {l_row[0] for l_row in g_special_vertices} | {l_row[0] for l_row in g_vertices} | set(g_data_migrations.keys())
     for l_v in l_version_set:
         if not isinstance(l_v, int) or l_v < 1:
             print(f'ERROR: invalid version number {l_v!r} (must be an integer >= 1)')
@@ -1215,11 +1228,18 @@ if __name__ == '__main__':
                            (f'    {l_code}\n' if l_code else '') + '}\n')
         l_dispatch += f'        case {l_v - 1}: {l_method}(); break;\n'
     l_upgrade_decl += '            static void upgrade_step(unsigned int p_from_version);\n'
+    l_upgrade_decl += '            static void data_migration_step(unsigned int p_to_version);\n'
     l_upgrade_impl += ('\n/**\n * @brief performs the single upgrade step from version p_from_version to p_from_version + 1\n */\n' +
                        'void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){\n' +
                        '    switch(p_from_version){\n' + l_dispatch +
                        '        default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);\n' +
                        '    }\n}\n')
+    # hand-written data migrations dispatcher (see g_data_migrations)
+    l_upgrade_impl += ('\n/**\n * @brief hand-written data migration of version p_to_version, if any (run after set_pseudo_constants())\n */\n' +
+                       'void M1Env::GraphInit::data_migration_step(unsigned int p_to_version){\n' +
+                       '    switch(p_to_version){\n' +
+                       ''.join(f'        case {l_v}: {g_data_migrations[l_v]}\n            break;\n' for l_v in sorted(g_data_migrations)) +
+                       '        default: break;\n    }\n}\n')
     l_base_code = l_version_code[1]
 
     with open('m1_src/m1B_graph_init.h', 'w') as l_fout:

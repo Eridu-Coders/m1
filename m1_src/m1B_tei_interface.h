@@ -302,6 +302,20 @@ public:
     static void init();
     static void loadTei1(const QString& p_file_path);
     static void loadTeiGeneric(const QString& p_file_path);
+    /// creates the lexicon folders of a work (grouping "Lexicon" FOLDR + one LEXFL per category), as the TEI importer does
+    static void createLexiconFolders(M1Store::Item_lv2* p_work){loadLexicon(p_work, true);}
+
+    /// an existing lexicon entry of a work (see lexiconKeys())
+    struct LexiconKey{
+        QString m_key;              ///< NMTMK
+        QString m_category;         ///< "term", "place", "deity", ... (see lexiconCategories())
+        QString m_label;            ///< entry label ("[name/place] Babylon")
+    };
+    static const QStringList& lexiconCategoryList(){return lexiconCategories();}
+    static M1Store::Item_lv2* workOf(M1Store::Item_lv2* p_node);
+    static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);
+    static M1Store::Item_lv2* addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
+                                                   const QString& p_category, const QString& p_lang, const QString& p_text);
     // static void loadTei2(const QString& p_file_path);
     // static void loadTei3(const QString& p_file_path);
 };

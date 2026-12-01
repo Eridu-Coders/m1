@@ -4,11 +4,181 @@
 #include "m1B_lv2_iterators.h"
 
 #include <QUrl>
+#include "m1D_passages_panel.h"
+#include <QPainter>
+#include <QLocale>
+#include <QDate>
+#include <tuple>
+#include <QResizeEvent>
+#include <QRegularExpression>
+#include <QGraphicsSceneDragDropEvent>
+#include <QMimeData>
+#include <QDrag>
+#include <QGraphicsSimpleTextItem>
+#include <QGraphicsView>
+#include <QVBoxLayout>
+#include <QPushButton>
+#include <QComboBox>
+#include <QByteArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QFile>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QMessageBox>
+#include <QScrollArea>
+#include <QMap>
+#include "m1B_archive.h"
 
 /**
  * @file m1C_interp_tei.cpp
- * @brief TEI-related subclasses of Interp (TEI_Container and its descendants)
+ * @brief TEI-related subclasses of Interp: works, texts, TEI_Container and its descendants, lexicon folders and entries
  */
+
+/** --------------------------------------------------------------- TextInterp ---------------------------------
+ * @brief M1MidPlane::TextInterp::getOneIfMatch
+ * @param p_myself
+ * @return
+ */
+M1MidPlane::TextInterp* M1MidPlane::TextInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a TextInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::TextInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::TEXT_SIID))
+        l_ret = new TextInterp(p_myself);
+    M1_FUNC_EXIT
+        return l_ret;
+}
+
+/**
+ * @brief M1MidPlane::TextInterp::TextInterp
+ * @param p_myself
+ */
+M1MidPlane::TextInterp::TextInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself) {}
+
+/**
+ * @brief M1MidPlane::TextInterp::inTreeDisplayText
+ * @return
+ */
+QString M1MidPlane::TextInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    QString l_author = authorText();
+    return QString("%1%2").arg(l_author.length() > 0 ? QString("[%1] ").arg(l_author) : "").arg(titleWithSubtitle(m_myself));
+}
+
+/**
+ * @brief Subtitle of a text or work: label of the first TXTST vertex it owns, otherwise its TXSBT field ("" if none)
+ */
+QString M1MidPlane::TextInterp::subtitleOf(const M1Store::Item_lv2* p_item){
+    for(M1Store::Item_lv2_iterator l_it = p_item->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::SUBTITLE_SIID))
+            return QString(l_it.at()->getTarget_lv2()->text());
+    return p_item->getField(M1Env::TEXT_SUB_TITLE_SIID);
+}
+
+/**
+ * @brief "Title — Subtitle" (just the title if there is no subtitle, see subtitleOf())
+ */
+QString M1MidPlane::TextInterp::titleWithSubtitle(const M1Store::Item_lv2* p_item){
+    QString l_subtitle = subtitleOf(p_item).trimmed();
+    return l_subtitle.isEmpty() ? QString(p_item->text()) : QString("%1 — %2").arg(p_item->text()).arg(l_subtitle);
+}
+
+/**
+ * @brief Author name(s) of the text (", " separated)
+ *
+ * From the text's own Written by edges if any, otherwise from those of the work (WORKS) the text belongs to.
+ * Names: see PersonInterp::shortName()
+ *
+ * @return the author name(s) ("" if none found)
+ */
+QString M1MidPlane::TextInterp::authorText() const{
+    QString l_names = authorsOf(m_myself);
+    if(l_names.isEmpty()){
+        M1Store::Item_lv2* l_work_edge = m_myself->find_edge_generic(M1Env::BLNGS_SIID, M1Env::WORKS_SIID);
+        if(l_work_edge != nullptr) l_names = authorsOf(l_work_edge->getTarget_lv2());
+    }
+    return l_names;
+}
+
+/**
+ * @brief Names of the targets of the (live) Written by edges of a text or work (", " separated, see PersonInterp::shortName())
+ *
+ * @param p_item text or work node
+ * @return the author name(s) ("" if none)
+ */
+QString M1MidPlane::TextInterp::authorsOf(const M1Store::Item_lv2* p_item){
+    QStringList l_names;
+    for(M1Store::Item_lv2_iterator l_it = p_item->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::TEXT_WRITTEN_BY_SIID)){
+            QString l_name = PersonInterp::shortName(l_it.at()->getTarget_lv2());
+            if(l_name.length() > 0) l_names.append(l_name);
+        }
+    return l_names.join(", ");
+}
+
+/** --------------------------------------------------------------- WorkInterp ---------------------------------
+ * @brief WorkInterp for WORKS nodes
+ */
+M1MidPlane::WorkInterp* M1MidPlane::WorkInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a WorkInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::WorkInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::WORKS_SIID))
+        l_ret = new WorkInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+M1MidPlane::WorkInterp::WorkInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+
+/**
+ * @brief "[Author(s)] Title — Subtitle", like TextInterp::inTreeDisplayText()
+ */
+QString M1MidPlane::WorkInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    QString l_author = TextInterp::authorsOf(m_myself);
+    return QString("%1%2").arg(l_author.length() > 0 ? QString("[%1] ").arg(l_author) : "").arg(TextInterp::titleWithSubtitle(m_myself));
+}
+
+/**
+ * @brief M1MidPlane::TextInterp::getHtmlVirtual
+ * @param p_edge
+ * @return
+ */
+QString M1MidPlane::TextInterp::getHtmlVirtual(){
+    initialize();
+    QString l_html;
+    // title
+    l_html += QString("<h2>%1</h2>\n").arg(m_myself->text());
+
+    // author
+    QString l_author = authorText();
+    if(l_author.length() > 0) l_html += QString("<h3>by: %1</h3>\n").arg(l_author.toHtmlEscaped());
+
+    // alternate and subtitle
+    QString l_alt_title = m_myself->getField(M1Env::TEXT_ALT_TITLE_SIID);
+    QString l_sub_title = m_myself->getField(M1Env::TEXT_SUB_TITLE_SIID);
+    if(l_alt_title.length() > 0) l_html += QString("<h2>Otherwise known as: %1</h2>\n").arg(l_alt_title);
+    if(l_sub_title.length() > 0) l_html += QString("<h3>%1</h3>\n").arg(l_sub_title);
+
+    QStringList l_para_strings;
+    for(const auto& l_interp: m_para_list)
+        l_para_strings.append(l_interp->baseText());
+
+    return l_html + "<p>" + l_para_strings.join(" ") + "</p>";
+}
+
+void M1MidPlane::TextInterp::initialize(){
+    if(!m_initialized){
+        for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+            // deleted (EDGE_DEAD) edges are ignored
+            if(!l_it.at()->isFullEdge() || l_it.at()->isDead()) continue;
+            else if((l_it.at()->isOfType(M1Env::OWNS_SIID) && (l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_PARA_SIID) ||
+                                                                l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_DIV_SIID))))
+                m_para_list.push_back(getInterp(l_it.at()->getTarget_lv2()));
+        m_initialized = true;
+    }
+}
 
 /** --------------------------------------------------------------- TEI_Container ---------------------------------
  * @brief M1MidPlane::TEI_Container::initialize
@@ -460,4 +630,401 @@ QString M1MidPlane::TEI_ItemInterp::getHtmlVirtual(){
 }
 QString M1MidPlane::TEI_ItemInterp::baseText(){
     return "<li>\n" + TEI_Container::baseText() + "</li>\n";
+}
+
+/// helper: set a simple edge field or remove it if the new value is empty (same as in m1C_interp_generic.cpp)
+static void setOrClearField(M1Store::Item_lv2* p_item, const M1Env::SpecialItemID p_field_type, const QString& p_value){
+    M1Store::Item_lv2* l_field_edge = p_item->getFieldEdge(p_field_type);
+    if(p_value.length() == 0){
+        if(l_field_edge != nullptr) l_field_edge->unlinkEdge();
+    }
+    else if(l_field_edge == nullptr || l_field_edge->text() != p_value)
+        p_item->setFieldEdge(p_value, p_field_type);
+}
+
+/** --------------------------------------------------------------- LexiconEntryInterp ---------------------------------
+ * @brief LexiconEntryInterp::getOneIfMatch: full vertices of type LEXEY
+ */
+M1MidPlane::LexiconEntryInterp* M1MidPlane::LexiconEntryInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a LexiconEntryInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::LexiconEntryInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::LEXICON_ENTRY_SIID))
+        l_ret = new LexiconEntryInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+M1MidPlane::LexiconEntryInterp::LexiconEntryInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+
+/**
+ * @brief live OWNS edges from this entry to its senses (LXSNS), in edge order
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::LexiconEntryInterp::senseEdges() const{
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID))
+            l_ret.append(l_it.at());
+    return l_ret;
+}
+
+/**
+ * @brief dictionary-like display: headword (label without its "[category]" prefix), category, language, key, numbered senses
+ * and number of occurrences
+ */
+QString M1MidPlane::LexiconEntryInterp::getHtmlVirtual(){
+    QString l_label = QString(m_myself->text());
+    QString l_category;
+    QString l_headword = l_label;
+    static const QRegularExpression ls_re_prefix(R"(^\s*\[([^\]]*)\]\s*)");
+    QRegularExpressionMatch l_m = ls_re_prefix.match(l_label);
+    if(l_m.hasMatch()){
+        l_category = l_m.captured(1);
+        l_headword = l_label.mid(l_m.capturedEnd());
+    }
+    QString l_lang = m_myself->getField(M1Env::TEI_LANG_ATTR_SIID);
+    QString l_key = m_myself->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+
+    int l_occur_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::LEXICON_OOCUR_DOWN_SIID)) l_occur_count++;
+
+    QString l_html = QString("<div style=\"font-family: serif;\">\n<p style=\"margin-bottom: 0.3em;\">"
+                             "<span style=\"font-size: x-large; font-weight: bold;\">%1</span>").arg(l_headword.toHtmlEscaped());
+    if(l_category.length() > 0) l_html += QString(" <span style=\"font-style: italic; color: #555;\">%1</span>").arg(l_category.toHtmlEscaped());
+    if(l_lang.length() > 0) l_html += QString(" <span style=\"color: #555;\">[%1]</span>").arg(l_lang.toHtmlEscaped());
+    l_html += "</p>\n";
+
+    QList<M1Store::Item_lv2*> l_senses = senseEdges();
+    if(l_senses.isEmpty())
+        l_html += "<p style=\"font-style: italic; color: #888;\">(no definition)</p>\n";
+    else{
+        l_html += "<table style=\"margin-left: 1em;\">\n";
+        for(M1Store::Item_lv2* l_edge : l_senses){
+            M1Store::Item_lv2* l_sense = l_edge->getTarget_lv2();
+            l_html += QString("<tr><td style=\"vertical-align: top; font-weight: bold; padding-right: 0.5em;\">%1%2</td><td style=\"padding-bottom: 0.4em;\">%3</td></tr>\n")
+                          .arg(l_sense->getField(M1Env::TEI_N_ATTR_SIID).toHtmlEscaped())
+                          .arg(l_senses.size() > 1 || l_sense->getField(M1Env::TEI_N_ATTR_SIID).length() > 0 ? "." : "")
+                          .arg(QString(l_sense->text()).toHtmlEscaped());
+        }
+        l_html += "</table>\n";
+    }
+
+    l_html += QString("<p style=\"font-size: small; color: #777;\">%1%2 occurrence%3</p>\n</div>\n")
+                  .arg(l_key.length() > 0 ? QString("Key: %1 — ").arg(l_key.toHtmlEscaped()) : QString())
+                  .arg(l_occur_count).arg(l_occur_count == 1 ? "" : "s");
+    return l_html;
+}
+
+/**
+ * @brief Edit form: label and senses in separate text areas (sense @n not editable), sense deletion and addition (at the bottom)
+ */
+QWidget *M1MidPlane::LexiconEntryInterp::get_edit_widget(){
+    qCDebug(g_cat_interp_base).noquote() << QString("LexiconEntryInterp get_edit_widget()") << m_myself->dbgShort();
+
+    QWidget* l_panel_widget = new QWidget();
+    m_form = l_panel_widget;
+    QVBoxLayout* l_panel_layout = new QVBoxLayout();
+    l_panel_widget->setLayout(l_panel_layout);
+
+    // button bar
+    QWidget* l_button_bar = new QWidget(l_panel_widget);
+    QHBoxLayout* l_bar_layout = new QHBoxLayout();
+    l_bar_layout->setContentsMargins(0, 0, 0, 0);
+    l_button_bar->setLayout(l_bar_layout);
+    QPushButton* l_save_btn = new QPushButton("Save", l_button_bar);
+    l_bar_layout->addWidget(l_save_btn);
+    l_bar_layout->addStretch(1);
+    l_panel_layout->addWidget(l_button_bar);
+    QObject::connect(l_save_btn, &QPushButton::clicked, this, &M1MidPlane::LexiconEntryInterp::save_entry);
+
+    // label
+    QGroupBox* l_label_box = new QGroupBox("Label", l_panel_widget);
+    QVBoxLayout* l_label_layout = new QVBoxLayout();
+    l_label_box->setLayout(l_label_layout);
+    m_label_edit = new QPlainTextEdit(m_myself->text(), l_label_box);
+    m_label_edit->setFixedHeight(m_label_edit->fontMetrics().lineSpacing() * 3 + 12);
+    l_label_layout->addWidget(m_label_edit);
+    l_panel_layout->addWidget(l_label_box);
+
+    // senses
+    QGroupBox* l_senses_box = new QGroupBox("Senses", l_panel_widget);
+    QVBoxLayout* l_senses_box_layout = new QVBoxLayout();
+    l_senses_box->setLayout(l_senses_box_layout);
+
+    QWidget* l_senses_widget = new QWidget(l_senses_box);
+    m_senses_layout = new QVBoxLayout();
+    m_senses_layout->setContentsMargins(0, 0, 0, 0);
+    l_senses_widget->setLayout(m_senses_layout);
+    l_senses_box_layout->addWidget(l_senses_widget);
+
+    QWidget* l_add_bar = new QWidget(l_senses_box);
+    QHBoxLayout* l_add_layout = new QHBoxLayout();
+    l_add_layout->setContentsMargins(0, 0, 0, 0);
+    l_add_bar->setLayout(l_add_layout);
+    QPushButton* l_add_btn = new QPushButton("Add Sense", l_add_bar);
+    l_add_layout->addWidget(l_add_btn);
+    l_add_layout->addStretch(1);
+    l_senses_box_layout->addWidget(l_add_bar);
+    QObject::connect(l_add_btn, &QPushButton::clicked, this, &M1MidPlane::LexiconEntryInterp::add_sense);
+
+    l_panel_layout->addWidget(l_senses_box);
+    l_panel_layout->addStretch(1);
+
+    populateSenses();
+
+    // the form may be bigger than the edit tab
+    QScrollArea* l_scroll = new QScrollArea();
+    l_scroll->setWidgetResizable(true);
+    l_scroll->setWidget(l_panel_widget);
+    return l_scroll;
+}
+
+/**
+ * @brief (re)build the sense rows of the edit form from the graph
+ */
+void M1MidPlane::LexiconEntryInterp::populateSenses(){
+    if(m_form.isNull() || m_senses_layout == nullptr) return;
+
+    // remove existing rows (deleteLater bc this may be called from a slot triggered by one of their buttons)
+    while(QLayoutItem* l_item = m_senses_layout->takeAt(0)){
+        if(l_item->widget() != nullptr) l_item->widget()->deleteLater();
+        delete l_item;
+    }
+    m_sense_rows.clear();
+
+    for(M1Store::Item_lv2* l_edge : senseEdges()){
+        SenseRow l_row;
+        l_row.m_edge = l_edge;
+        l_row.m_sense = l_edge->getTarget_lv2();
+
+        QWidget* l_row_widget = new QWidget();
+        QHBoxLayout* l_row_layout = new QHBoxLayout();
+        l_row_layout->setContentsMargins(0, 0, 0, 0);
+        l_row_widget->setLayout(l_row_layout);
+
+        // @n: not editable
+        QLabel* l_n_label = new QLabel(l_row.m_sense->getField(M1Env::TEI_N_ATTR_SIID), l_row_widget);
+        l_n_label->setMinimumWidth(25);
+        l_n_label->setAlignment(Qt::AlignRight | Qt::AlignTop);
+        QFont l_bold = l_n_label->font();
+        l_bold.setBold(true);
+        l_n_label->setFont(l_bold);
+        l_row_layout->addWidget(l_n_label, 0, Qt::AlignTop);
+
+        l_row.m_text = new QPlainTextEdit(l_row.m_sense->text(), l_row_widget);
+        l_row.m_text->setFixedHeight(l_row.m_text->fontMetrics().lineSpacing() * 6 + 12);
+        l_row_layout->addWidget(l_row.m_text, 1);
+
+        QPushButton* l_del_btn = new QPushButton("Delete", l_row_widget);
+        l_row_layout->addWidget(l_del_btn, 0, Qt::AlignTop);
+        QObject::connect(l_del_btn, &QPushButton::clicked, this, [this, l_edge](){delete_sense(l_edge);});
+
+        m_senses_layout->addWidget(l_row_widget);
+        m_sense_rows.push_back(l_row);
+    }
+}
+
+/**
+ * @brief write the contents of the sense rows into the graph
+ */
+void M1MidPlane::LexiconEntryInterp::saveSenseRows(){
+    for(const SenseRow& l_row : m_sense_rows){
+        QString l_text = l_row.m_text->toPlainText().trimmed();
+        if(l_text != l_row.m_sense->text()) l_row.m_sense->setText_lv1(l_text);
+    }
+}
+
+/**
+ * @brief full tree rebuild (structural change: sense added or removed)
+ */
+void M1MidPlane::LexiconEntryInterp::refreshTree(){
+    if(m_tree_row != nullptr) emit m_tree_row->gotoVertex(nullptr, m_tree_row);
+}
+
+/**
+ * @brief Save button: label and senses
+ */
+void M1MidPlane::LexiconEntryInterp::save_entry(){
+    M1Store::Transaction l_archive_tx("Save lexicon entry");
+    qCDebug(g_cat_interp_base).noquote() << "Saving lexicon entry" << m_myself->dbgShort();
+    if(m_form.isNull()) return;
+
+    QString l_label = m_label_edit->toPlainText().simplified();
+    if(l_label != m_myself->text()) m_myself->setText_lv1(l_label);
+    saveSenseRows();
+
+    if(m_tree_row != nullptr) m_tree_row->performPostUpdate();
+}
+
+/**
+ * @brief Add Sense button: new (empty) sense below the last one (right below the auto edge if none), @n = last @n + 1
+ *
+ * Pending edits in the form are saved first, since the form is rebuilt.
+ */
+void M1MidPlane::LexiconEntryInterp::add_sense(){
+    M1Store::Transaction l_archive_tx("Add lexicon sense");
+    if(m_form.isNull()) return;
+    qCDebug(g_cat_interp_base).noquote() << "Adding sense to" << m_myself->dbgShort();
+
+    saveSenseRows();
+
+    QList<M1Store::Item_lv2*> l_senses = senseEdges();
+    int l_n = l_senses.isEmpty() ? 1 : l_senses.last()->getTarget_lv2()->getField(M1Env::TEI_N_ATTR_SIID).toInt() + 1;
+    if(l_n <= l_senses.size()) l_n = l_senses.size() + 1;
+
+    M1Store::Item_lv2* l_sense = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "");
+    l_sense->setType(M1Env::LEXICON_SENSE_SIID);
+    l_sense->setFieldEdge(QString::number(l_n), M1Env::TEI_N_ATTR_SIID);
+    if(l_senses.isEmpty())
+        m_myself->linkTo(l_sense, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_auto, M1Store::InsertionPoint::at_bottom);
+    else
+        m_myself->linkTo(l_sense, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_bottom, l_senses.last());
+
+    populateSenses();
+    if(m_sense_rows.size() > 0) m_sense_rows.back().m_text->setFocus();
+    refreshTree();
+}
+
+/**
+ * @brief Delete button of a sense row: the OWNS edge (and its BLNGS reciprocal) is marked dead (EDGE_DEAD) and the senses
+ * below it are renumbered (@n = @n of the sense above + 1)
+ * @param p_edge the OWNS edge from this entry to the sense
+ */
+void M1MidPlane::LexiconEntryInterp::delete_sense(M1Store::Item_lv2* p_edge){
+    M1Store::Transaction l_archive_tx("Delete lexicon sense");
+    if(m_form.isNull()) return;
+    M1Store::Item_lv2* l_sense = p_edge->getTarget_lv2();
+
+    if(QMessageBox::question(m_form, "Delete Sense",
+                              QString("Delete sense %1 \"%2\"?")
+                                  .arg(l_sense->getField(M1Env::TEI_N_ATTR_SIID))
+                                  .arg(M1Store::StorageStatic::maxLengthChop(l_sense->text(), 60))) != QMessageBox::Yes)
+        return;
+
+    qCDebug(g_cat_interp_base).noquote() << "Deleting sense" << l_sense->dbgShort() << "from" << m_myself->dbgShort();
+    saveSenseRows();
+
+    int l_index = senseEdges().indexOf(p_edge);
+    p_edge->deleteEdge();
+
+    // renumbering of the senses below the deleted one
+    QList<M1Store::Item_lv2*> l_senses = senseEdges();
+    for(int i = std::max(l_index, 0); i < l_senses.size(); i++){
+        int l_n = i == 0 ? 1 : l_senses[i - 1]->getTarget_lv2()->getField(M1Env::TEI_N_ATTR_SIID).toInt() + 1;
+        setOrClearField(l_senses[i]->getTarget_lv2(), M1Env::TEI_N_ATTR_SIID, QString::number(l_n));
+    }
+
+    populateSenses();
+    refreshTree();
+}
+
+/** --------------------------------------------------------------- LexiconFolderInterp ---------------------------------
+ * @brief LexiconFolderInterp::getOneIfMatch: full vertices of type LEXFL
+ */
+M1MidPlane::LexiconFolderInterp* M1MidPlane::LexiconFolderInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a LexiconFolderInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::LexiconFolderInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::LEXICON_FOLDR_SIID))
+        l_ret = new LexiconFolderInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+M1MidPlane::LexiconFolderInterp::LexiconFolderInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+
+/**
+ * @brief full category label of a lexicon folder, from its label ("terms", "name-<type>"), as given in "XML_TEI conventions.pdf"
+ * ("terms" has no label there --> "Terms")
+ *
+ * @param p_folder_label the folder label
+ * @return the category label (the folder label itself if unknown)
+ */
+QString M1MidPlane::LexiconFolderInterp::categoryLabel(const QString& p_folder_label){
+    static const QMap<QString, QString> ls_labels = {
+        {"terms",         "Terms"},
+        {"name-place",    "Places and Physical Features"},
+        {"name-deity",    "Deities, Heroes, and Celebrities"},
+        {"name-artifact", "Artifacts and Buildings"},
+        {"name-event",    "Historical Events"},
+        {"name-ruler",    "Rulers, Dynasties, and officials"},
+        {"name-people",   "Peoples, Ethnic Groups, and Organizations"},
+        {"name-source",   "Primary Sources"},
+        {"name-prophet",  "Prophets and Religious-Philosophical Figures"},
+        {"name-scholar",  "Scholars"}};
+    return ls_labels.value(p_folder_label, p_folder_label);
+}
+
+/**
+ * @brief the entries (LEXEY) of this folder (live OWNS edges), ordered by key (NMTMK, case-insensitive, locale-aware)
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::LexiconFolderInterp::entries() const{
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID))
+            l_ret.append(l_it.at()->getTarget_lv2());
+    std::stable_sort(l_ret.begin(), l_ret.end(), [](M1Store::Item_lv2* p_a, M1Store::Item_lv2* p_b){
+        return QString::localeAwareCompare(p_a->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toLower(),
+                                           p_b->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toLower()) < 0;
+    });
+    return l_ret;
+}
+
+/**
+ * @brief "<category label> [<folder label>] (<entry count>)"
+ */
+QString M1MidPlane::LexiconFolderInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    int l_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+            l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID))
+            l_count++;
+    QString l_label(m_myself->text());
+    return QString("%1 [%2] (%3)").arg(categoryLabel(l_label)).arg(l_label).arg(l_count);
+}
+
+/**
+ * @brief table of the entries in key order: label without its "[category]" prefix, occurrence count,
+ * first 10 words of the first sense
+ */
+QString M1MidPlane::LexiconFolderInterp::getHtmlVirtual(){
+    static const QRegularExpression ls_re_prefix(R"(^\s*\[[^\]]*\]\s*)");
+    static const QRegularExpression ls_re_space(R"(\s+)");
+    QString l_label(m_myself->text());
+    QList<M1Store::Item_lv2*> l_entries = entries();
+
+    QString l_html = QString("<h2>%1</h2>\n<p style=\"color: #555;\">[%2] — %3 entr%4</p>\n")
+                         .arg(categoryLabel(l_label).toHtmlEscaped()).arg(l_label.toHtmlEscaped())
+                         .arg(l_entries.size()).arg(l_entries.size() == 1 ? "y" : "ies");
+    if(l_entries.isEmpty()) return l_html;
+
+    l_html += "<table style=\"border-collapse: collapse;\">\n"
+              "<tr><th style=\"text-align: left; padding: 0.2em 0.6em;\">Entry</th>"
+              "<th style=\"text-align: right; padding: 0.2em 0.6em;\">Occ.</th>"
+              "<th style=\"text-align: left; padding: 0.2em 0.6em;\">Definition</th></tr>\n";
+    for(M1Store::Item_lv2* l_entry : l_entries){
+        // occurrence count and first sense
+        int l_occur_count = 0;
+        M1Store::Item_lv2* l_first_sense = nullptr;
+        for(M1Store::Item_lv2_iterator l_it = l_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
+            if(!l_it.at()->isFullEdge() || l_it.at()->isDead()) continue;
+            if(l_it.at()->isOfType(M1Env::LEXICON_OOCUR_DOWN_SIID)) l_occur_count++;
+            else if(l_first_sense == nullptr && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID))
+                l_first_sense = l_it.at()->getTarget_lv2();
+        }
+        QString l_sense_start;
+        if(l_first_sense != nullptr){
+            QStringList l_words = QString(l_first_sense->text()).split(ls_re_space, Qt::SkipEmptyParts);
+            l_sense_start = QStringList(l_words.mid(0, 10)).join(" ") + (l_words.size() > 10 ? " …" : "");
+        }
+        l_html += QString("<tr><td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%1</td>"
+                          "<td style=\"padding: 0.2em 0.6em; vertical-align: top; text-align: right;\">%2</td>"
+                          "<td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%3</td></tr>\n")
+                      .arg(QString(l_entry->text()).remove(ls_re_prefix).toHtmlEscaped())
+                      .arg(l_occur_count)
+                      .arg(l_sense_start.toHtmlEscaped());
+    }
+    l_html += "</table>\n";
+    return l_html;
 }

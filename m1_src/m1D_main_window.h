@@ -43,6 +43,7 @@ public:
     // virtual void mouseMoveEvent(QMouseEvent *p_event);
 public slots:
     void htmlReceive(const QString& p_html);
+    void setHtmlNoTabSwitch(const QString& p_html);
     void editReceive(QWidget *p_edit_widget);
     void fieldsSaved();
     void refresh();

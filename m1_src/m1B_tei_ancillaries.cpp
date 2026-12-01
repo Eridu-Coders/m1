@@ -949,6 +949,7 @@ void M1Store::TEIInterface::addAltPersName(M1Store::Item_lv2* p_person, const Pe
     M1Store::Item_lv2* l_alt = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, altPersNameLabel(p_name).toUtf8().constData());
     l_alt->setType(M1Env::PERS_TYPE_SIID);
     setPersNameFields(l_alt, p_name);
+    l_alt->updateSearchStringFromFields();
     p_person->linkTo(l_alt, M1Env::EQUIVALENT_1_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
 }
 
@@ -1037,6 +1038,8 @@ M1Store::Item_lv2* M1Store::TEIInterface::getPersonFromKey(const QString& p_key)
     }
     else if(!cm_person_done.contains(p_key))
         mergePerson(l_person, l_data);
+    // label + all the fields, for the person searches (e.g. "Add Author")
+    if(!cm_person_done.contains(p_key)) l_person->updateSearchStringFromFields();
     cm_person_done.insert(p_key);
     return l_person;
 }
@@ -1328,7 +1331,7 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
 /**
  * @brief Find the lexicon folders and entries of a work (cm_lex_folders, cm_lex_entries)
  *
- * The 10 lexicon folders (LEXFL) are grouped under an ordinary folder (FOLDR) labelled "Lexicon", at the top of the work:
+ * The 10 lexicon folders (LEXFL) are grouped under an ordinary folder (FOLDR) labelled "Lexicon", right below the auto edge of the work:
  * work --OWNS--> "Lexicon" (FOLDR) --OWNS--> "terms", "name-place", ... (LEXFL). The grouping folder is the first FOLDR
  * child of the work owning LEXFL folders, or else the first one labelled "Lexicon"
  *
@@ -1366,7 +1369,8 @@ void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create
         if(!p_create_folders) return;
         l_lexicon_root = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconRootLabel().toUtf8().constData());
         l_lexicon_root->setType(M1Env::FOLDER_SIID);
-        l_lexicon_root->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_top);
+        // ascending edge (BLNGS) above the auto edge of the folder, descending one (OWNS) below that of the work
+        l_lexicon_root->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::below_auto);
     }
 
     for(M1Store::Item_lv2_iterator l_it = l_lexicon_root->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
@@ -1379,13 +1383,13 @@ void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create
         }
 
     if(p_create_folders)
-        // reverse order + at_top --> category order at the top of the grouping folder
+        // reverse order + right below the auto edge --> category order at the top of the grouping folder (below its auto edge)
         for(int i = lexiconCategories().size() - 1; i >= 0; i--){
             const QString& l_category = lexiconCategories().at(i);
             if(cm_lex_folders.contains(l_category)) continue;
             M1Store::Item_lv2* l_folder = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconFolderLabel(l_category).toUtf8().constData());
             l_folder->setType(M1Env::LEXICON_FOLDR_SIID);
-            l_folder->linkTo(l_lexicon_root, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_top);
+            l_folder->linkTo(l_lexicon_root, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::below_auto);
             cm_lex_folders[l_category] = l_folder;
         }
 
@@ -1456,6 +1460,92 @@ M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p
         l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
 
     l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    return l_entry;
+}
+
+/**
+ * @brief the work a TEI node belongs to: its text (first TEXT_ ancestor through the OWNS edges, the node itself included),
+ * then the work this text belongs to (text --BLNGS--> work)
+ * @return the work, or nullptr if none
+ */
+M1Store::Item_lv2* M1Store::TEIInterface::workOf(M1Store::Item_lv2* p_node){
+    QSet<M1Env::ItemID> l_seen;
+    M1Store::Item_lv2* l_cur = p_node;
+    while(l_cur != nullptr && !l_seen.contains(l_cur->item_id())){
+        l_seen.insert(l_cur->item_id());
+        if(l_cur->isOfType(M1Env::TEXT_SIID)){
+            for(M1Store::Item_lv2_iterator l_it = l_cur->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+                if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID) &&
+                   l_it.at()->getTarget_lv2()->isOfType(M1Env::WORKS_SIID))
+                    return l_it.at()->getTarget_lv2();
+            return nullptr;
+        }
+        // parent: origin of the live OWNS edge leading to l_cur (= target of l_cur's BLNGS reciprocal)
+        M1Store::Item_lv2* l_parent = nullptr;
+        for(M1Store::Item_lv2_iterator l_it = l_cur->getIteratorAuto(); !l_it.beyondEnd() && l_parent == nullptr; l_it.next())
+            if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID) && l_it.at()->hasReciprocal() &&
+               l_it.at()->getReciprocalEdge_lv2()->isOfType(M1Env::OWNS_SIID))
+                l_parent = l_it.at()->getTarget_lv2();
+        l_cur = l_parent;
+    }
+    return nullptr;
+}
+
+/**
+ * @brief all the lexicon entries of a work (key, category, label), in folder (category) order then entry order.
+ * Nothing is created (no folders --> empty list)
+ */
+QList<M1Store::TEIInterface::LexiconKey> M1Store::TEIInterface::lexiconKeys(M1Store::Item_lv2* p_work){
+    QList<LexiconKey> l_ret;
+    loadLexicon(p_work, false);
+    for(const QString& l_category : lexiconCategories()){
+        M1Store::Item_lv2* l_folder = cm_lex_folders.value(l_category, nullptr);
+        if(l_folder == nullptr) continue;
+        for(M1Store::Item_lv2_iterator l_it = l_folder->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+            if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+               l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_ENTRY_SIID)){
+                M1Store::Item_lv2* l_entry = l_it.at()->getTarget_lv2();
+                QString l_key = l_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+                if(l_key.length() > 0) l_ret.append(LexiconKey{l_key, l_category, QString(l_entry->text())});
+            }
+    }
+    cm_lex_folders.clear();
+    cm_lex_entries.clear();
+    return l_ret;
+}
+
+/**
+ * @brief editor counterpart of lexiconOccurrence(): registers a new <name>/<term> chunk as an occurrence of a key of a work
+ *
+ * The lexicon folders of the work are created if needed. If the key has no entry yet, it is created in the folder of
+ * p_category (label = category prefix, no Person node: those only come from a <listPerson>). The language of the entry is
+ * set if it has none; the occurrence is linked after the previous ones (entry --OCCLX--> chunk, OCCLY reciprocal) and the
+ * label of a non-person entry is updated with p_text (see updateLexiconLabel())
+ * @return the entry (nullptr if p_work is nullptr, p_key is empty or p_category is unknown)
+ */
+M1Store::Item_lv2* M1Store::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
+                                                                const QString& p_category, const QString& p_lang, const QString& p_text){
+    if(p_work == nullptr || p_key.length() == 0) return nullptr;
+    loadLexicon(p_work, true);
+    M1Store::Item_lv2* l_entry = cm_lex_entries.value(p_key, nullptr);
+    if(l_entry == nullptr){
+        if(!cm_lex_folders.contains(p_category)){
+            cm_lex_folders.clear();
+            cm_lex_entries.clear();
+            return nullptr;
+        }
+        l_entry = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconLabelPrefix(p_category));
+        l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
+        l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
+        l_entry->linkTo(cm_lex_folders[p_category], M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+        qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2 (editor)").arg(p_key).arg(lexiconFolderLabel(p_category));
+    }
+    if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
+        l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
+    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    updateLexiconLabel(l_entry, p_text);
+    cm_lex_folders.clear();
+    cm_lex_entries.clear();
     return l_entry;
 }
 

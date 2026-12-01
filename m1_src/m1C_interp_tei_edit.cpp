@@ -78,6 +78,9 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include "m1B_archive.h"
+#include "m1B_tei_interface.h"
+#include <QLineEdit>
+#include <QListWidget>
 
 namespace M1MidPlane{
 
@@ -530,9 +533,14 @@ public slots:
      */
     void newQuote(){ newInlineChunk("q"); }
     void newHi(){ newInlineChunk("hi"); }
+    /// "Add name" / "Add term": same as newQuote() / newHi(), plus a key (NMTMK) linking the new chunk to a lexicon entry
+    /// of the work (see nameTermDialog())
+    void newName(){ newInlineChunk("name"); }
+    void newTerm(){ newInlineChunk("term"); }
 
     void newInlineChunk(const QString& p_tag){
         const QString l_title = p_tag == "q" ? QString("New <quote>") : QString("New <%1>").arg(p_tag);
+        const bool l_name_term = p_tag == "name" || p_tag == "term";
         // 1) pending edits: saved silently (no graphUpdated: the refresh it triggers would replace this editor
         // and switch to the HTML tab -- structureChanged below refreshes the tree instead)
         if(document()->isModified()){
@@ -626,33 +634,22 @@ public slots:
             return;
         }
 
-        // 4) language / rendering
-        static const QList<QPair<QString, QString>> l_langs{
-            {"Latin", "la"}, {"Greek", "grc"}, {"Akkadian", "akk"}, {"Sumerian", "sux"}, {"French", "fr"}, {"German", "de"}};
-        static const QList<QPair<QString, QString>> l_rends{
-            {"Normal", "normal"}, {"Italic", "italic"}, {"Underlined", "underline"}, {"Bold", "bold"}};
-        QDialog l_dialog(this);
-        l_dialog.setWindowTitle(l_title);
-        QFormLayout* l_form = new QFormLayout(&l_dialog);
-        QLabel* l_preview = new QLabel(&l_dialog);
-        l_preview->setTextFormat(Qt::PlainText);
-        l_preview->setWordWrap(true);
-        l_preview->setText(M1Store::StorageStatic::maxLengthChop(document()->toPlainText().mid(l_s, l_e - l_s), 200));
-        l_form->addRow("Text:", l_preview);
-        QComboBox* l_lang = new QComboBox(&l_dialog);
-        for(const auto& l_p : l_langs) l_lang->addItem(QString("%1 (%2)").arg(l_p.first).arg(l_p.second), l_p.second);
-        l_form->addRow("Language:", l_lang);
-        QComboBox* l_rend = new QComboBox(&l_dialog);
-        for(const auto& l_p : l_rends) l_rend->addItem(l_p.first, l_p.second);
-        l_form->addRow("Rendering:", l_rend);
-        QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
-        l_buttons->addButton("Create", QDialogButtonBox::AcceptRole)->setDefault(true);
-        l_form->addRow(l_buttons);
-        connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
-        connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
-        if(l_dialog.exec() != QDialog::Accepted) return;
-        const QString l_lang_code = l_lang->currentData().toString();
-        const QString l_rend_value = l_rend->currentData().toString();
+        // 4) language / rendering (+ key and type for <name> / <term>)
+        const QString l_preview_text = M1Store::StorageStatic::maxLengthChop(document()->toPlainText().mid(l_s, l_e - l_s), 200);
+        QString l_lang_code, l_rend_value;
+        NameTermChoice l_nt;
+        M1Store::Item_lv2* l_work = nullptr;
+        if(l_name_term){
+            l_work = M1Store::TEIInterface::workOf(l_P);
+            if(l_work == nullptr){
+                QMessageBox::warning(this, l_title, "This text does not belong to a work: no lexicon to hold the key.");
+                return;
+            }
+            if(!nameTermDialog(p_tag, l_title, l_preview_text, l_work, l_nt)) return;
+            l_lang_code = l_nt.m_lang;
+            l_rend_value = l_nt.m_rend;
+        }
+        else if(!quoteHiDialog(l_title, l_preview_text, l_lang_code, l_rend_value)) return;
 
         // 5) graph changes
         {
@@ -681,6 +678,10 @@ public slots:
             M1Store::Item_lv2* l_q = newChunk(QString("[%1]").arg(p_tag), p_tag);
             if(l_lang_code.length() > 0) l_q->setFieldEdge(l_lang_code, M1Env::TEI_LANG_ATTR_SIID);
             if(l_rend_value.length() > 0) l_q->setFieldEdge(l_rend_value, M1Env::TEI_REND_ATTR_SIID);
+            if(l_name_term){
+                if(p_tag == "name") l_q->setFieldEdge(l_nt.m_category, M1Env::TEI_TYPE_ATTR_SIID);
+                l_q->setFieldEdge(l_nt.m_key, M1Env::TEI_NAME_TERM_KEY_SIID);
+            }
             M1Store::Item_lv2* l_edge_cS = owningEdge(l_cS);
             l_P->linkTo(l_q, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_edge_cS);
 
@@ -749,7 +750,11 @@ public slots:
             l_P_interp->resetStructure();
             if(TEI_Container* l_q_interp = dynamic_cast<TEI_Container*>(Interp::getInterp(l_q).get())){
                 l_q_interp->resetStructure();
-                l_q->setText_lv1(QString("[%1] %2").arg(p_tag).arg(joinedText(l_q_interp)));
+                const QString l_joined = joinedText(l_q_interp);
+                l_q->setText_lv1(QString("[%1] %2").arg(p_tag).arg(l_joined));
+                // occurrence of the lexicon entry of the key (created if new)
+                if(l_name_term)
+                    M1Store::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined);
             }
             qCDebug(g_cat_tmp_spotlight).noquote() << "TEI edit, new <" + p_tag + ">:" << l_q->dbgShort() << "in" << l_P->dbgShort();
         }
@@ -1005,6 +1010,206 @@ private:
         if(TEI_BlockData* l_data = dynamic_cast<TEI_BlockData*>(document()->findBlock(l_p).userData()))
             return l_data->m_owner;
         return M1Store::G_VOID_ITEM_ID;
+    }
+
+    /// language (@xml:lang) choices of the new inline chunk dialogs: (label, code)
+    static const QList<QPair<QString, QString>>& langChoices(){
+        static const QList<QPair<QString, QString>> ls_langs{
+            {"Latin", "la"}, {"Greek", "grc"}, {"Akkadian", "akk"}, {"Sumerian", "sux"}, {"French", "fr"}, {"German", "de"}};
+        return ls_langs;
+    }
+    /// rendering (@rend) choices of the new inline chunk dialogs: (label, value)
+    static const QList<QPair<QString, QString>>& rendChoices(){
+        static const QList<QPair<QString, QString>> ls_rends{
+            {"Normal", "normal"}, {"Italic", "italic"}, {"Underlined", "underline"}, {"Bold", "bold"}};
+        return ls_rends;
+    }
+
+    /// "New <quote>" / "New <hi>" dialog: language + rendering. false if cancelled
+    bool quoteHiDialog(const QString& p_title, const QString& p_preview, QString& p_lang, QString& p_rend){
+        QDialog l_dialog(this);
+        l_dialog.setWindowTitle(p_title);
+        QFormLayout* l_form = new QFormLayout(&l_dialog);
+        QLabel* l_preview = new QLabel(&l_dialog);
+        l_preview->setTextFormat(Qt::PlainText);
+        l_preview->setWordWrap(true);
+        l_preview->setText(p_preview);
+        l_form->addRow("Text:", l_preview);
+        QComboBox* l_lang = new QComboBox(&l_dialog);
+        for(const auto& l_p : langChoices()) l_lang->addItem(QString("%1 (%2)").arg(l_p.first).arg(l_p.second), l_p.second);
+        l_form->addRow("Language:", l_lang);
+        QComboBox* l_rend = new QComboBox(&l_dialog);
+        for(const auto& l_p : rendChoices()) l_rend->addItem(l_p.first, l_p.second);
+        l_form->addRow("Rendering:", l_rend);
+        QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+        l_buttons->addButton("Create", QDialogButtonBox::AcceptRole)->setDefault(true);
+        l_form->addRow(l_buttons);
+        connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+        connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+        if(l_dialog.exec() != QDialog::Accepted) return false;
+        p_lang = l_lang->currentData().toString();
+        p_rend = l_rend->currentData().toString();
+        return true;
+    }
+
+    /// result of nameTermDialog()
+    struct NameTermChoice{
+        QString m_key;          ///< NMTMK
+        QString m_category;     ///< lexicon category: "term" or the name @type ("place", "deity", ...)
+        QString m_lang;         ///< @xml:lang ("" = none)
+        QString m_rend;         ///< @rend ("" = none)
+    };
+
+    /**
+     * @brief "Add name" / "Add term" dialog: key, type (names only), language, rendering. false if cancelled
+     *
+     * Keys are unique within the work (all lexicon categories together), not across works.
+     * - "New key" ticked: a new key is typed; Create stays disabled while it is empty, not a valid xml:id or already a
+     *   key of the work. The type (names) gives the lexicon folder of the new entry
+     * - "New key" not ticked: an existing key of the work is picked in a list (names: entries of the name-xxx folders,
+     *   terms: entries of the terms folder) filtered by a search text (partial match on the key or on the entry label).
+     *   The type of a name is then that of its entry (folder), shown but not editable
+     */
+    bool nameTermDialog(const QString& p_tag, const QString& p_title, const QString& p_preview, M1Store::Item_lv2* p_work, NameTermChoice& p_out){
+        const bool l_is_name = p_tag == "name";
+        const QList<M1Store::TEIInterface::LexiconKey> l_all_keys = M1Store::TEIInterface::lexiconKeys(p_work);
+        QSet<QString> l_existing;
+        QList<M1Store::TEIInterface::LexiconKey> l_choosable;
+        for(const auto& l_k : l_all_keys){
+            l_existing.insert(l_k.m_key);
+            if((l_k.m_category == "term") != l_is_name) l_choosable.append(l_k);
+        }
+
+        QDialog l_dialog(this);
+        l_dialog.setWindowTitle(p_title);
+        QFormLayout* l_form = new QFormLayout(&l_dialog);
+        QLabel* l_preview = new QLabel(&l_dialog);
+        l_preview->setTextFormat(Qt::PlainText);
+        l_preview->setWordWrap(true);
+        l_preview->setText(p_preview);
+        l_form->addRow("Text:", l_preview);
+        QLabel* l_work_label = new QLabel(&l_dialog);
+        l_work_label->setTextFormat(Qt::PlainText);
+        l_work_label->setText(QString(p_work->text()));
+        l_form->addRow("Work:", l_work_label);
+
+        QCheckBox* l_new_key = new QCheckBox("New key", &l_dialog);
+        l_form->addRow(l_new_key);
+        // new key
+        QLineEdit* l_key_edit = new QLineEdit(&l_dialog);
+        l_key_edit->setMinimumWidth(350);
+        l_form->addRow("Key:", l_key_edit);
+        QLabel* l_key_status = new QLabel(&l_dialog);
+        l_key_status->setTextFormat(Qt::PlainText);
+        l_key_status->setStyleSheet("color: rgb(200, 0, 0);");
+        l_form->addRow("", l_key_status);
+        // existing key search
+        QLineEdit* l_search = new QLineEdit(&l_dialog);
+        l_search->setPlaceholderText("part of the key or of the entry label");
+        l_search->setClearButtonEnabled(true);
+        l_form->addRow("Search:", l_search);
+        QListWidget* l_list = new QListWidget(&l_dialog);
+        l_list->setMinimumHeight(200);
+        l_list->setSelectionMode(QAbstractItemView::SingleSelection);
+        for(const auto& l_k : l_choosable){
+            QListWidgetItem* l_item = new QListWidgetItem(QString("%1  —  %2").arg(l_k.m_key).arg(l_k.m_label), l_list);
+            l_item->setData(Qt::UserRole, l_k.m_key);
+            l_item->setData(Qt::UserRole + 1, l_k.m_category);
+            l_item->setData(Qt::UserRole + 2, QString(l_k.m_key + "\n" + l_k.m_label));
+        }
+        l_form->addRow("Keys:", l_list);
+
+        QComboBox* l_type = nullptr;
+        if(l_is_name){
+            l_type = new QComboBox(&l_dialog);
+            for(const QString& l_cat : M1Store::TEIInterface::lexiconCategoryList())
+                if(l_cat != "term") l_type->addItem(l_cat, l_cat);
+            l_form->addRow("Type:", l_type);
+        }
+        QComboBox* l_lang = new QComboBox(&l_dialog);
+        l_lang->addItem("(none)", QString());
+        for(const auto& l_p : langChoices()) l_lang->addItem(QString("%1 (%2)").arg(l_p.first).arg(l_p.second), l_p.second);
+        l_form->addRow("Language:", l_lang);
+        QComboBox* l_rend = new QComboBox(&l_dialog);
+        l_rend->addItem("(none)", QString());
+        for(const auto& l_p : rendChoices()) l_rend->addItem(l_p.first, l_p.second);
+        l_form->addRow("Rendering:", l_rend);
+
+        QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+        QPushButton* l_ok = l_buttons->addButton("Create", QDialogButtonBox::AcceptRole);
+        l_ok->setDefault(true);
+        l_ok->setEnabled(false);
+        l_form->addRow(l_buttons);
+
+        // xml:id syntax (NCName, simplified)
+        static const QRegularExpression ls_re_key(R"(^[A-Za-z_][A-Za-z0-9_.\-]*$)");
+        auto l_update = [=](){
+            const bool l_new = l_new_key->isChecked();
+            l_form->setRowVisible(l_key_edit, l_new);
+            l_form->setRowVisible(l_key_status, l_new);
+            l_form->setRowVisible(l_search, !l_new);
+            l_form->setRowVisible(l_list, !l_new);
+            bool l_ok_enabled = false;
+            if(l_new){
+                const QString l_key = l_key_edit->text().trimmed();
+                QString l_status;
+                if(l_key.isEmpty()) l_status = "";
+                else if(!ls_re_key.match(l_key).hasMatch())
+                    l_status = "Not a valid key (letter or '_' first, then letters, digits, '_', '-', '.')";
+                else if(l_existing.contains(l_key)) l_status = "This key already exists in this work";
+                else l_ok_enabled = true;
+                l_key_status->setText(l_status);
+                if(l_type != nullptr) l_type->setEnabled(true);
+            }
+            else{
+                QListWidgetItem* l_sel = l_list->currentItem();
+                l_ok_enabled = l_sel != nullptr && !l_sel->isHidden() && l_sel->isSelected();
+                // the type of an existing name is that of its entry (lexicon folder)
+                if(l_type != nullptr){
+                    l_type->setEnabled(false);
+                    if(l_ok_enabled) l_type->setCurrentIndex(l_type->findData(l_sel->data(Qt::UserRole + 1).toString()));
+                }
+            }
+            l_ok->setEnabled(l_ok_enabled);
+        };
+        auto l_filter = [=](const QString& p_text){
+            const QString l_needle = p_text.trimmed();
+            for(int i = 0; i < l_list->count(); i++){
+                QListWidgetItem* l_item = l_list->item(i);
+                l_item->setHidden(!l_needle.isEmpty() &&
+                                  !l_item->data(Qt::UserRole + 2).toString().contains(l_needle, Qt::CaseInsensitive));
+            }
+            l_update();
+        };
+        connect(l_new_key, &QCheckBox::toggled, &l_dialog, [=, &l_dialog](){
+            l_update();
+            l_dialog.adjustSize();
+            if(l_new_key->isChecked()) l_key_edit->setFocus();
+            else l_search->setFocus();
+        });
+        connect(l_key_edit, &QLineEdit::textChanged, &l_dialog, l_update);
+        connect(l_search, &QLineEdit::textChanged, &l_dialog, l_filter);
+        connect(l_list, &QListWidget::itemSelectionChanged, &l_dialog, l_update);
+        connect(l_list, &QListWidget::itemDoubleClicked, &l_dialog, [=, &l_dialog](){ if(l_ok->isEnabled()) l_dialog.accept(); });
+        connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+        connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+        l_update();
+        l_search->setFocus();
+        if(l_dialog.exec() != QDialog::Accepted || !l_ok->isEnabled()) return false;
+
+        if(l_new_key->isChecked()){
+            p_out.m_key = l_key_edit->text().trimmed();
+            p_out.m_category = l_is_name ? l_type->currentData().toString() : QString("term");
+        }
+        else{
+            QListWidgetItem* l_sel = l_list->currentItem();
+            if(l_sel == nullptr) return false;
+            p_out.m_key = l_sel->data(Qt::UserRole).toString();
+            p_out.m_category = l_sel->data(Qt::UserRole + 1).toString();
+        }
+        p_out.m_lang = l_lang->currentData().toString();
+        p_out.m_rend = l_rend->currentData().toString();
+        return true;
     }
 
     /// OWNS edge from the parent of p_item (reciprocal of its BLNGS edge), nullptr if none
@@ -1364,8 +1569,12 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
     QWidget* l_bar = new QWidget(l_panel);
     QHBoxLayout* l_bar_layout = new QHBoxLayout(l_bar);
     l_bar_layout->setContentsMargins(0, 0, 0, 0);
-    QPushButton* l_save = new QPushButton("Save", l_bar);
-    QPushButton* l_revert = new QPushButton("Revert", l_bar);
+    QToolButton* l_save = new QToolButton(l_bar);
+    l_save->setIcon(QIcon(M1Env::SAVE_ICON_PATH));
+    l_save->setToolTip("Save");
+    QToolButton* l_revert = new QToolButton(l_bar);
+    l_revert->setIcon(QIcon(M1Env::UNDO_ICON_PATH));
+    l_revert->setToolTip("Revert");
     QLabel* l_status = new QLabel(l_bar);
     // display font size (editor setting stored in the LMDB util table, not part of the TEI text)
     QSpinBox* l_font_size = new QSpinBox(l_bar);
@@ -1381,10 +1590,19 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
     QToolButton* l_new_hi = new QToolButton(l_bar);
     l_new_hi->setIcon(QIcon(M1Env::HIGHLIGHTER_ICON_PATH));
     l_new_hi->setToolTip("New <hi>");
+    // structural edit: selection --> inline <name> / <term> with its key (lexicon entry of the work)
+    QToolButton* l_new_name = new QToolButton(l_bar);
+    l_new_name->setIcon(QIcon(M1Env::ADD_NAME_ICON_PATH));
+    l_new_name->setToolTip("Add name");
+    QToolButton* l_new_term = new QToolButton(l_bar);
+    l_new_term->setIcon(QIcon(M1Env::ADD_TERM_ICON_PATH));
+    l_new_term->setToolTip("Add term");
     l_bar_layout->addWidget(l_save);
     l_bar_layout->addWidget(l_revert);
     l_bar_layout->addWidget(l_new_quote);
     l_bar_layout->addWidget(l_new_hi);
+    l_bar_layout->addWidget(l_new_name);
+    l_bar_layout->addWidget(l_new_term);
     l_bar_layout->addWidget(l_status);
     l_bar_layout->addStretch(1);
     QCheckBox* l_chunks = new QCheckBox("Chunks", l_bar);
@@ -1401,11 +1619,13 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
     TEI_TextEdit* l_edit = new TEI_TextEdit(m_myself, l_panel);
     l_layout->addWidget(l_edit);
 
-    QObject::connect(l_save, &QPushButton::clicked, l_edit, &TEI_TextEdit::saveToGraph);
+    QObject::connect(l_save, &QToolButton::clicked, l_edit, &TEI_TextEdit::saveToGraph);
     QObject::connect(l_chunks, &QCheckBox::toggled, l_edit, &TEI_TextEdit::setShowChunks);
     QObject::connect(l_names_terms, &QCheckBox::toggled, l_edit, &TEI_TextEdit::setShowNamesTerms);
     QObject::connect(l_new_quote, &QToolButton::clicked, l_edit, &TEI_TextEdit::newQuote);
     QObject::connect(l_new_hi, &QToolButton::clicked, l_edit, &TEI_TextEdit::newHi);
+    QObject::connect(l_new_name, &QToolButton::clicked, l_edit, &TEI_TextEdit::newName);
+    QObject::connect(l_new_term, &QToolButton::clicked, l_edit, &TEI_TextEdit::newTerm);
     // nodes added / moved: tree rows must be re-created (the Interps of the changed containers were reset by the editor)
     QObject::connect(l_edit, &TEI_TextEdit::structureChanged, this, [this, l_panel, l_edit](){
         // both trees are rebuilt through the main window (this Interp's row may belong to either of them), without
@@ -1424,7 +1644,7 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
         l_edit->applyFontSize(p_size);
         M1Store::StorageStatic::setTeiEditorFontSize(p_size);
     });
-    QObject::connect(l_revert, &QPushButton::clicked, l_edit, [l_edit](){
+    QObject::connect(l_revert, &QToolButton::clicked, l_edit, [l_edit](){
         if(!l_edit->document()->isModified() ||
            QMessageBox::question(l_edit, "Revert", "Discard all unsaved changes?") == QMessageBox::Yes)
             l_edit->rebuild();
@@ -1433,7 +1653,9 @@ QWidget* M1MidPlane::TEI_Container::get_edit_widget(){
         l_status->setText(p_modified ? "<i>modified</i>" : "");
     });
     QObject::connect(l_edit, &TEI_TextEdit::graphUpdated, this, [this](){
-        if(m_tree_row != nullptr) m_tree_row->performPostUpdate();
+        // not performPostUpdate(): its emitSignals() would replace this editor (closing the current Edit tab --> Qt jumps
+        // to a neighbouring tab) and switch to the HTML tab
+        if(m_tree_row != nullptr) m_tree_row->performPostEditorSave();
     });
 
     return l_panel;

@@ -108,6 +108,7 @@ public:
 
     void blockFocusEvents();
     void performPostUpdate();
+    void performPostEditorSave();
     void deParentTarget();
 
     virtual void paintEvent(QPaintEvent* p_event);
@@ -281,6 +282,8 @@ private:
     QString authorText() const;
 public:
     static QString authorsOf(const M1Store::Item_lv2* p_item);
+    static QString subtitleOf(const M1Store::Item_lv2* p_item);
+    static QString titleWithSubtitle(const M1Store::Item_lv2* p_item);
     static TextInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
 
     TextInterp(M1Store::Item_lv2* p_myself);

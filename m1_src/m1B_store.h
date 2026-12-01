@@ -59,6 +59,7 @@ namespace M1Store{
         static StringID cm_next_string;             ///< next StringID counter (stored in util table)
         static SpecialItemID cm_next_special;       ///< next StringID counter (stored in util table)
         static unsigned int cm_current_version;     ///< current version of the graph
+        static unsigned int cm_upgraded_from;       ///< graph version before upgradeGraph() (data migrations of the later versions to be run)
         static unsigned int cm_tei_editor_font_size;///< TEI editor font size in points, 0 = UI default (stored in util table)
 
         /// mnemonic --> special id and ItemID --> special id associative arrays
@@ -116,6 +117,10 @@ namespace M1Store{
         static void loadIcons();
         static void initBaseGraph();
         static void upgradeGraph();
+        static void runDataMigrations();
+    public:
+        static void migratePersonSearchStrings();
+    private:
 
         static void dbgUtilDump();
         static void dbgStringDump();

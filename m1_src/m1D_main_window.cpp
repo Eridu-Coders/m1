@@ -16,6 +16,8 @@
 #include <QComboBox>
 #include <QPushButton>
 #include <QCheckBox>
+#include <QToolButton>
+#include <QIcon>
 #include <QMessageBox>
 
 // g_cat_main_window
@@ -45,8 +47,21 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     QHBoxLayout* l_bar_layout = new QHBoxLayout();
     l_buttons_bar->setLayout(l_bar_layout);
 
-    QPushButton* l_home_btn = new QPushButton("Home", l_buttons_bar);
+    // navigation history of the left tree: icons only, labels as tooltips
+    QToolButton* l_back_btn = new QToolButton(l_buttons_bar);
+    l_back_btn->setIcon(QIcon(M1Env::BACK_ICON_PATH));
+    l_back_btn->setToolTip("Back");
+    l_back_btn->setEnabled(false);
+    l_bar_layout->addWidget(l_back_btn);
+    QToolButton* l_home_btn = new QToolButton(l_buttons_bar);
+    l_home_btn->setIcon(QIcon(M1Env::HOME_ICON_PATH));
+    l_home_btn->setToolTip("Home");
     l_bar_layout->addWidget(l_home_btn);
+    QToolButton* l_forward_btn = new QToolButton(l_buttons_bar);
+    l_forward_btn->setIcon(QIcon(M1Env::FORWARD_ICON_PATH));
+    l_forward_btn->setToolTip("Forward");
+    l_forward_btn->setEnabled(false);
+    l_bar_layout->addWidget(l_forward_btn);
     QPushButton* l_refresh_btn = new QPushButton("Refresh", l_buttons_bar);
     l_bar_layout->addWidget(l_refresh_btn);
     QCheckBox* l_fields_check = new QCheckBox("fields", l_buttons_bar);
@@ -120,8 +135,17 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
                      m_tree_display_left, &M1UI::TreeDisplay::edgeTypeSelected);
     QObject::connect(l_vt_combo, &QComboBox::activated,
                      m_tree_display_left, &M1UI::TreeDisplay::vertexTypeSelected);
-    QObject::connect(l_home_btn, &QPushButton::clicked,
+    QObject::connect(l_home_btn, &QToolButton::clicked,
                      m_tree_display_left, &M1UI::TreeDisplay::goHome);
+    QObject::connect(l_back_btn, &QToolButton::clicked,
+                     m_tree_display_left, &M1UI::TreeDisplay::goBack);
+    QObject::connect(l_forward_btn, &QToolButton::clicked,
+                     m_tree_display_left, &M1UI::TreeDisplay::goForward);
+    QObject::connect(m_tree_display_left, &M1UI::TreeDisplay::historyChanged, this,
+                     [l_back_btn, l_forward_btn](bool p_can_go_back, bool p_can_go_forward){
+        l_back_btn->setEnabled(p_can_go_back);
+        l_forward_btn->setEnabled(p_can_go_forward);
+    });
     QObject::connect(l_refresh_btn, &QPushButton::clicked,
                      this, &MainWindow::refresh);
     QObject::connect(m_rollback_panel, &M1UI::RollbackPanel::rollbackRequested,
@@ -163,6 +187,16 @@ void M1UI::MainWindow::htmlReceive(const QString& p_html){
 
     m_tab_widget->setCurrentIndex(HTML_TAB_INDEX);
     M1_FUNC_EXIT
+}
+
+/**
+ * @brief updates the HTML view without making the HTML tab current (e.g. after a save from the Edit tab)
+ */
+void M1UI::MainWindow::setHtmlNoTabSwitch(const QString& p_html){
+    if(p_html.left(4) == "http")
+        m_web_view->setUrl(QUrl(p_html));
+    else
+        m_web_view->setHtml(p_html);
 }
 
 void M1UI::MainWindow::editReceive(QWidget *p_edit_widget){

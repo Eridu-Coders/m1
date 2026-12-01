@@ -237,6 +237,21 @@ void M1UI::TreeRow::performPostUpdate(){
     QWidget::setFocus(Qt::OtherFocusReason);
 }
 
+/**
+ * @brief M1UI::TreeRow::performPostEditorSave
+ *
+ * Called after a save from this row's own Edit tab widget: like performPostUpdate() but the edit widget is kept (not
+ * replaced through emitEdit(), which would remove the current Edit tab and make Qt select a neighbouring tab), the HTML
+ * view is updated without switching to the HTML tab and the focus is left where it is
+ */
+void M1UI::TreeRow::performPostEditorSave(){
+    M1MidPlane::Interp::invalidateAllCaches();
+    M1UI::TreeRow::invalidateAllCaches();
+    m_td_parent->repaint();
+    m_html_cache = m_target->getHtml(m_edge);
+    m_td_parent->mainWindow()->setHtmlNoTabSwitch(m_html_cache);
+}
+
 void M1UI::TreeRow::invalidateCache(){
     m_html_cache = "";
 }
@@ -500,6 +515,19 @@ void M1UI::TreeRow::contextMenuEvent(QContextMenuEvent *p_event) {
         if(l_target_vertex->isOfType(M1Env::TEXT_DIV_SIID)){
             QAction *l_new_p = l_context_menu.addAction("Create <p>");
             connect(l_new_p, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_paragraph);
+        }
+    }
+    // TEI: new work under a non-TEI vertex, new (empty) text in a work
+    if(l_target_vertex != nullptr && l_target_vertex->isFullVertex()){
+        if(l_target_vertex->isOfType(M1Env::WORKS_SIID)){
+            QAction *l_new_text = l_context_menu.addAction("Create New Text");
+            connect(l_new_text, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_text);
+            QAction *l_add_author = l_context_menu.addAction("Add Author");
+            connect(l_add_author, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::add_work_author);
+        }
+        else if(!M1UI::TreeDisplay::isTeiNode(l_target_vertex)){
+            QAction *l_new_work = l_context_menu.addAction("Create New Work");
+            connect(l_new_work, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_work);
         }
     }
 

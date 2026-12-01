@@ -205,6 +205,7 @@ M1Env::SpecialItemID M1Env::TEXT_ITEM_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::LEXICON_ENTRY_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::LEXICON_FOLDR_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::LEXICON_SENSE_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::SUBTITLE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_BOOK_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_CHAPTER_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_SENTENCE_SIID = G_NONEX_SI_ID;
@@ -460,6 +461,7 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::LEXICON_ENTRY_SIID = M1Store::StorageStatic::getSpecialID("LEXEY");
     M1Env::LEXICON_FOLDR_SIID = M1Store::StorageStatic::getSpecialID("LEXFL");
     M1Env::LEXICON_SENSE_SIID = M1Store::StorageStatic::getSpecialID("LXSNS");
+    M1Env::SUBTITLE_SIID = M1Store::StorageStatic::getSpecialID("TXTST");
     M1Env::TEXT_BOOK_SIID = M1Store::StorageStatic::getSpecialID("TXTBK");
     M1Env::TEXT_CHAPTER_SIID = M1Store::StorageStatic::getSpecialID("TXTCH");
     M1Env::TEXT_SENTENCE_SIID = M1Store::StorageStatic::getSpecialID("TXSNT");
@@ -706,16 +708,16 @@ void M1Env::GraphInit::init_base(){
         SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SELECTABLE,
         "Is a", "Type of");
     // Special Vertex ID (Edge type) wrote / written by
-    M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE,
+    M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SELECTABLE,
         "WROTE", M1Env::TEXT_WROTE_ICON_PATH,
         "WRTBY", M1Env::TEXT_WRITTEN_BY_ICON_PATH,
-        SI_IS_TYPE | SI_EDGE_TYPE,
+        SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SELECTABLE,
         "Wrote", "Written by");
     // Special Vertex ID (Edge type) equivalence relation
-    M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE,
+    M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SELECTABLE,
         "EQV_1", M1Env::EQUIVALENT_ICON_PATH,
         "EQV_2", M1Env::EQUIVALENT_ICON_PATH,
-        SI_IS_TYPE | SI_EDGE_TYPE,
+        SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SELECTABLE,
         "Equivalent (1)", "Equivalent (2)");
     // Special Vertex ID (Edge type) DS from / to
     M1Store::StorageStatic::getNewSpecialWithReciprocal(SI_IS_TYPE | SI_EDGE_TYPE,
@@ -750,7 +752,7 @@ void M1Env::GraphInit::init_base(){
     // Special Vertex ID (Edge type) of AUTO edges
     M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_EDGE_TYPE, "AUTO_", M1Env::AUTO_ICON_PATH, "Auto edge");
     // Special Vertex ID (Edge type) of form occurrence edges
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_EDGE_TYPE | SI_IS_SPECIAL_EDGE, "OCCUR", M1Env::OCCURRENCE_ICON_PATH, "Occurrence");
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_EDGE_TYPE, "OCCUR", M1Env::OCCURRENCE_ICON_PATH, "Occurrence");
     // Special Vertex ID (Edge type) of form to point of occurrence edges
     M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_EDGE_TYPE, "OCCIN", M1Env::OCCURRENCE_ICON_PATH, "Occurs in");
     // sloka number field
@@ -1779,7 +1781,7 @@ void M1Env::GraphInit::init_base(){
         // label
         "Highlight Quotation (type)",
         // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_EDGE_TYPE | M1Env::SI_IS_SELECTABLE,
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_EDGE_TYPE,
         // mnemonic
         "TXHQT",
         // icon path
@@ -7593,12 +7595,51 @@ void M1Env::GraphInit::v_02_to_03(){
 }
 
 /**
+ * @brief graph upgrade from version 3 to version 4
+ */
+void M1Env::GraphInit::v_03_to_04(){
+    // creation of "TEI Subtitle"
+    qCDebug(g_cat_silence) << QString("Creating <[TXTST]-TEI Subtitle> item");
+    M1Store::Item_lv2* l_txtst = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "TEI Subtitle",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "TXTST",
+        // icon path
+        M1Env::SUBTITLE_ICON_PATH);
+    l_txtst->setType("TYPE_");
+}
+
+/**
+ * @brief graph upgrade from version 4 to version 5
+ */
+void M1Env::GraphInit::v_04_to_05(){
+}
+
+/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
         case 1: v_01_to_02(); break;
         case 2: v_02_to_03(); break;
+        case 3: v_03_to_04(); break;
+        case 4: v_04_to_05(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
+    }
+}
+
+/**
+ * @brief hand-written data migration of version p_to_version, if any (run after set_pseudo_constants())
+ */
+void M1Env::GraphInit::data_migration_step(unsigned int p_to_version){
+    switch(p_to_version){
+        case 5: M1Store::StorageStatic::migratePersonSearchStrings(); // search strings (label + fields) of the existing Person nodes
+            break;
+        default: break;
     }
 }

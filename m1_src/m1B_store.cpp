@@ -13,6 +13,7 @@
 #include "m1B_graph_init.h"
 #include "m1B_store.h"
 #include "m1B_archive.h"
+#include "m1B_lv2_iterators.h"
 
 // LMDB helper macros taken from the examples in the distrib. (require declaration "int l_rc;" wherever used)
 // cannot be factored back into m1B_store.h for some reason
@@ -43,6 +44,7 @@ M1Store::ItemID M1Store::StorageStatic::cm_next_string{0};
 M1Store::SpecialItemID M1Store::StorageStatic::cm_next_special{0};
 // current version of graph structure
 unsigned int M1Store::StorageStatic::cm_current_version{1};
+unsigned int M1Store::StorageStatic::cm_upgraded_from{1};
 unsigned int M1Store::StorageStatic::cm_tei_editor_font_size{0};
 
 // Mnemonic --> SpecialItem* associative array
@@ -186,6 +188,8 @@ void M1Store::StorageStatic::storeSetUp(bool p_reset){
     qCDebug(g_cat_store) << "set SpecialItemID constants";
     M1Env::GraphInit::set_pseudo_constants();
     M1Env::GraphInit::dbg_dump_pseudo_constants();
+    // hand-written data migrations of the versions crossed by upgradeGraph() (need the constants above)
+    runDataMigrations();
 
     // re-allow logging
     M1Env::EnvStatic::setSilentMode(false);
@@ -302,6 +306,7 @@ void M1Store::StorageStatic::upgradeGraph(){
         qCWarning(g_cat_store) << QString("Graph version (%1) is more recent than the latest version known to this code (%2)")
                                       .arg(cm_current_version).arg(M1Env::GRAPH_LATEST_VERSION);
 
+    cm_upgraded_from = cm_current_version;
     while(cm_current_version < M1Env::GRAPH_LATEST_VERSION){
         qCDebug(g_cat_silence) << QString("Graph upgrade: version %1 --> %2").arg(cm_current_version).arg(cm_current_version + 1);
         M1Env::GraphInit::upgrade_step(cm_current_version);
@@ -309,6 +314,38 @@ void M1Store::StorageStatic::upgradeGraph(){
         incrementCurrentVersion();
     }
     M1_FUNC_EXIT
+}
+
+/**
+ * @brief runs the hand-written data migrations (M1Env::GraphInit::data_migration_step(), see g_data_migrations in
+ * gen_graph_init.py) of the versions crossed by upgradeGraph()
+ *
+ * Called by storeSetUp() after set_pseudo_constants() and before Archive::startSession(): like the version number, the
+ * migrated data only become durable with the session start (a crash before it --> upgrade + migrations done again).
+ * Migrations must therefore be idempotent
+ */
+void M1Store::StorageStatic::runDataMigrations(){
+    for(unsigned int l_v = cm_upgraded_from + 1; l_v <= cm_current_version; l_v++){
+        qCDebug(g_cat_silence) << QString("Graph upgrade: data migration of version %1").arg(l_v);
+        M1Env::GraphInit::data_migration_step(l_v);
+    }
+    cm_upgraded_from = cm_current_version;
+    M1Store::StorageStatic::mmapSync();
+}
+
+/**
+ * @brief data migration of version 5: search string (label + fields, see Item_lv2::updateSearchStringFromFields()) of every
+ * existing Person node (instances of PERSN, found through the ITO edges of the Person type node)
+ */
+void M1Store::StorageStatic::migratePersonSearchStrings(){
+    int l_count = 0;
+    M1Store::Item_lv2* l_person_type = M1Store::Item_lv2::getExisting(M1Env::PERS_TYPE_SIID);
+    for(M1Store::Item_lv2_iterator l_it = l_person_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID) && l_it.at()->getTarget_lv2()->isFullVertex()){
+            l_it.at()->getTarget_lv2()->updateSearchStringFromFields();
+            l_count++;
+        }
+    qCDebug(g_cat_silence) << QString("Person search strings: %1 Person node(s) processed").arg(l_count);
 }
 
 /**

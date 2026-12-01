@@ -148,6 +148,7 @@ class Item_lv2 : public Item_lv1 {
         Item_lv2* setFieldVertex(const QString& p_content, const SpecialItemID p_field_type_siid);
         Item_lv2* setFieldVertexForceNew(const QString& p_content, const SpecialItemID p_field_type_siid);
         Item_lv2* setFieldEdge(const QString& p_content, const SpecialItemID p_field_type_siid);
+        void updateSearchStringFromFields();
         Item_lv2* setFieldEdgeForceNew(const QString& p_content, const SpecialItemID p_field_type_siid);
 
         Item_lv2* getFieldEdge(const SpecialItem* p_field_type_si, const SpecialItem* p_field_type2_si=nullptr) const;

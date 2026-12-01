@@ -48,7 +48,8 @@ set(PROJECT_SOURCES
         m1B_json_interface.cpp
         m1C_interp.h
         m1C_interp.cpp
-        m1C_interp_subclasses.cpp
+        m1C_interp_generic.cpp
+        m1C_interp_others.cpp
         m1C_interp_tei.cpp
         m1C_interp_tei_edit.cpp
         m1C_tree_row.cpp

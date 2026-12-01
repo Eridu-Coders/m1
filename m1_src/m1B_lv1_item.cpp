@@ -131,4 +131,12 @@ void M1Store::Item_lv1::setText_lv1(const QString& p_text){
     M1Store::Item_lv0::setText_lv0(p_text);
     M1_FUNC_EXIT
 }
+
+void M1Store::Item_lv1::setSearchString_lv1(const QString& p_search_string){
+    M1_FUNC_ENTRY(g_cat_lv1_members, "Entry")
+    // archive log: before-image (the strings themselves are logged by storeString() / freeString())
+    M1Store::Archive::touchItem(this->item_id());
+    M1Store::Item_lv0::setSearchString_lv0(p_search_string);
+    M1_FUNC_EXIT
+}
 /**@}*/ //end of ArchivLog

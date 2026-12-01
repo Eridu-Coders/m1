@@ -54,6 +54,7 @@ using namespace M1Env;
         void setLastmodDate_lv1(const QDateTime& p_date);
         void setIncomingEdges_lv1(const ItemCounter p_incoming_edges);
         void setText_lv1(const QString& p_text);
+        void setSearchString_lv1(const QString& p_search_string);
         /**@}*/ //end of ArchivLog
 
         /**

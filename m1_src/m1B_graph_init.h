@@ -256,6 +256,8 @@ extern M1Env::SpecialItemID LEXICON_ENTRY_SIID;
 extern M1Env::SpecialItemID LEXICON_FOLDR_SIID;
 // [LXSNS] Special Vertex ID of "Lexicon Sense"
 extern M1Env::SpecialItemID LEXICON_SENSE_SIID;
+// [TXTST] Special Vertex ID of "TEI Subtitle"
+extern M1Env::SpecialItemID SUBTITLE_SIID;
 // [TXTBK] Special Vertex ID of "Book (type)"
 extern M1Env::SpecialItemID TEXT_BOOK_SIID;
 // [TXTCH] Special Vertex ID of "Chapter (type)"
@@ -511,7 +513,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 3;
+    const unsigned int GRAPH_LATEST_VERSION = 5;
 
     class GraphInit{
         public:
@@ -520,7 +522,10 @@ extern M1Env::SpecialItemID NT_SP_SIID;
             static void init_base();
             static void v_01_to_02();
             static void v_02_to_03();
+            static void v_03_to_04();
+            static void v_04_to_05();
             static void upgrade_step(unsigned int p_from_version);
+            static void data_migration_step(unsigned int p_to_version);
             static QList<M1Env::SpecialItemID> cm_gram_attr_list; 
     };
     
