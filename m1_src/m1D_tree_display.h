@@ -27,6 +27,8 @@ namespace M1UI{
         void createScrollWidget();
 
         M1Store::Item_lv2* m_root;
+        /// row of the root's AUTO edge (top row), nullptr until the tree is built
+        M1UI::TreeRow* m_auto_edge_row = nullptr;
 
         /// navigation history (Back / Forward buttons) -- previous roots, most recent last
         static constexpr int HISTORY_DEPTH = 20;
@@ -77,6 +79,7 @@ namespace M1UI{
         // virtual void mouseMoveEvent(QMouseEvent *p_event);
     public slots:
         void gotoVertex(M1Store::Item_lv2* p_new_vertex);
+        void gotoVertexAndShow(M1Store::Item_lv2* p_new_vertex);
         void htmlReceive(const QString& p_html);
         void focusedVertexReceive(M1Store::Item_lv2* p_vertex){emit emitFocusedVertex(p_vertex);}
         void edgeTypeSelected(int p_index);

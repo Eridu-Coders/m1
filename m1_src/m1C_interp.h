@@ -87,7 +87,6 @@ private:
 
     void paintOpenClose(QPainter& p);
     void initiateDrag();
-    void emitSignals();
     void invalidateCache();
     // static InterpStaticConstructor cm_the_init;
 public:
@@ -109,6 +108,8 @@ public:
     void blockFocusEvents();
     void performPostUpdate();
     void performPostEditorSave();
+    /// sends this row's HTML / edit widget / focused vertex to the right-hand panels (as a click on the row does)
+    void emitSignals();
     void deParentTarget();
 
     virtual void paintEvent(QPaintEvent* p_event);
@@ -637,15 +638,28 @@ private:
     std::vector<SenseRow> m_sense_rows;
 
     QList<M1Store::Item_lv2*> senseEdges() const;
+    struct OccurrenceParagraph{
+        M1Store::Item_lv2* m_paragraph = nullptr;   ///< paragraph (or closest non-chunk container) holding the occurrence(s)
+        M1Store::Item_lv2* m_div = nullptr;         ///< enclosing <div> (nullptr if none)
+        M1Store::Item_lv2* m_text = nullptr;        ///< text the paragraph belongs to (nullptr if none)
+        QSet<M1Env::ItemID> m_chunks;               ///< occurrence chunks within it
+    };
+    QList<OccurrenceParagraph> occurrenceParagraphs() const;
+    /// occurrence paragraphs computed by the last getHtmlVirtual(), reused by the "Next 10 occurrences" pages
+    QList<OccurrenceParagraph> m_occurrence_paragraphs;
     void populateSenses();
     void saveSenseRows();
     void refreshTree();
 public:
     static LexiconEntryInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
 
+    /// number of occurrence paragraphs displayed at a time on the entry's page
+    static constexpr int OCCURRENCE_PAGE = 10;
+
     LexiconEntryInterp(M1Store::Item_lv2* p_myself);
     virtual QString className() {return "LexiconEntryInterp";}
     virtual QString getHtmlVirtual();
+    QString occurrencesHtml(int p_start);
     virtual QWidget* get_edit_widget();
 public slots:
     void save_entry();
@@ -725,6 +739,9 @@ public:
     virtual void buildTextDoc(TEI_DocBuilder& p_builder);
     const QString& chunkTag() const {return m_chunk_tag;}
     bool isBlockLevel() const;
+    /// chunks rendered white on a dark background by baseText() (occurrences shown on a lexicon entry's page);
+    /// set only for the duration of the rendering
+    static QSet<M1Env::ItemID> cm_highlighted;
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();

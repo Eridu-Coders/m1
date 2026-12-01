@@ -49,6 +49,7 @@ public slots:
     void refresh();
     void refreshTrees();
     void rollback(int p_count);
+    void internalLinkClicked(const QUrl& p_url);
 };
 
 }

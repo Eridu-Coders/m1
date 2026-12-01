@@ -17,6 +17,12 @@
 #include <QPushButton>
 #include <QCheckBox>
 #include <QToolButton>
+#include <QWebEnginePage>
+#include <QTimer>
+#include <functional>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include "m1C_interp.h"
 #include <QIcon>
 #include <QMessageBox>
 
@@ -28,6 +34,29 @@ void loadWords(){}
 const int HTML_TAB_INDEX = 0;
 const int INIT_SIZE_X = 1200;
 const int INIT_SIZE_Y = 1000;
+
+namespace {
+/**
+ * @brief page of the HTML view: clicks on internal links (host M1Env::INTERNAL_LINK_HOST) are handed to a callback
+ * instead of being followed; every other navigation proceeds normally
+ */
+class M1WebPage : public QWebEnginePage {
+    std::function<void(const QUrl&)> m_on_internal_link;
+public:
+    M1WebPage(std::function<void(const QUrl&)> p_on_internal_link, QObject* p_parent) :
+        QWebEnginePage(p_parent), m_on_internal_link(p_on_internal_link) {}
+protected:
+    bool acceptNavigationRequest(const QUrl& p_url, NavigationType p_type, bool p_is_main_frame) override {
+        if(p_url.host() == M1Env::INTERNAL_LINK_HOST){
+            // deferred: the handler reloads this very page (setHtml) -- not from inside its navigation callback
+            if(p_type == NavigationTypeLinkClicked)
+                QTimer::singleShot(0, this, [this, p_url](){m_on_internal_link(p_url);});
+            return false;
+        }
+        return QWebEnginePage::acceptNavigationRequest(p_url, p_type, p_is_main_frame);
+    }
+};
+}
 
 M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     this->resize(INIT_SIZE_X, INIT_SIZE_Y);
@@ -98,6 +127,7 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_central_widget->setSizes(QList<int>() << INIT_SIZE_X/3 << 2*(INIT_SIZE_X/3) + INIT_SIZE_X%3);
 
     m_web_view = new QWebEngineView(m_central_widget);
+    m_web_view->setPage(new M1WebPage([this](const QUrl& p_url){internalLinkClicked(p_url);}, m_web_view));
     m_web_view->load(QUrl("https://www.deccanherald.com"));
     m_web_view->show();
     m_tab_widget->addTab(m_web_view, "HTML");
@@ -293,6 +323,34 @@ void M1UI::MainWindow::rollback(int p_count){
     if(!M1Store::Archive::vertexAlive(m_fields_panel->vertex())) m_fields_panel->setVertex(nullptr);
     refresh();
     M1_FUNC_EXIT
+}
+
+/**
+ * @brief click on an internal link of the HTML view:
+ * - https://m1.invalid/item/<ItemID>: go to that vertex in the left tree, with the usual consequences (history, right-hand panels)
+ * - https://m1.invalid/occurrences/<entry ItemID>/<start>: replace the "Next 10 occurrences" link of a lexicon entry's page
+ *   with the next occurrence paragraphs (in place, the page is not reloaded)
+ */
+void M1UI::MainWindow::internalLinkClicked(const QUrl& p_url){
+    const QStringList l_parts = p_url.path().split('/', Qt::SkipEmptyParts);
+    if(l_parts.size() < 2) return;
+    bool l_ok = false;
+    const M1Env::ItemID l_id = l_parts[1].toULongLong(&l_ok);
+    if(!l_ok || !M1Store::Archive::itemAlive(l_id)) return;
+    M1Store::Item_lv2* l_vertex = M1Store::Item_lv2::getExisting(l_id);
+    if(!M1Store::Archive::vertexAlive(l_vertex)) return;
+
+    if(l_parts.size() == 2 && l_parts[0] == "item")
+        m_tree_display_left->gotoVertexAndShow(l_vertex);
+    else if(l_parts.size() == 3 && l_parts[0] == "occurrences"){
+        const int l_start = l_parts[2].toInt(&l_ok);
+        auto l_entry = std::dynamic_pointer_cast<M1MidPlane::LexiconEntryInterp>(M1MidPlane::Interp::getInterp(l_vertex));
+        if(!l_ok || l_entry == nullptr) return;
+        // the fragment is passed as a JSON string literal (array of 1) --> no escaping issue
+        const QString l_js_string = QString::fromUtf8(QJsonDocument(QJsonArray{l_entry->occurrencesHtml(l_start)}).toJson(QJsonDocument::Compact));
+        m_web_view->page()->runJavaScript(
+            QString("(function(){var e = document.getElementById('m1-more-occ'); if(e) e.outerHTML = %1[0];})();").arg(l_js_string));
+    }
 }
 
 M1UI::MainWindow::~MainWindow(){

@@ -110,6 +110,7 @@ void M1UI::TreeDisplay::addRow(M1Store::Item_lv2* p_root){
     QVector<M1Store::ItemID> l_alrady_traversed;
     qCDebug(g_cat_tmp_spotlight) << "before recur" << m_vb_layout->count() << this->widget()->children().count() << m_tree_row_list.count();
     M1UI::TreeRow* l_auto_edge_row = addRowRecur(p_root, 0, l_alrady_traversed);
+    m_auto_edge_row = l_auto_edge_row;
     qCDebug(g_cat_tmp_spotlight) << "after recur" << m_vb_layout->count() << this->widget()->children().count() << m_tree_row_list.count();
 
     m_vb_layout->addStretch();
@@ -284,6 +285,15 @@ void M1UI::TreeDisplay::gotoVertex(M1Store::Item_lv2* p_new_vertex){
 }
 
 /**
+ * @brief move to p_new_vertex (recorded in the history) and show it in the right-hand panels, as if its row had been clicked
+ * (used by the internal m1: links of the HTML view)
+ */
+void M1UI::TreeDisplay::gotoVertexAndShow(M1Store::Item_lv2* p_new_vertex){
+    gotoVertex(p_new_vertex);
+    if(m_auto_edge_row != nullptr) m_auto_edge_row->emitSignals();
+}
+
+/**
  * @brief M1UI::TreeDisplay::rebuildTree - rebuilds all rows from p_new_vertex (or from the current root if null)
  * @param p_new_vertex
  */
@@ -316,6 +326,7 @@ void M1UI::TreeDisplay::rebuildTree(M1Store::Item_lv2* p_new_vertex){
 
     // erase TreeRow list
     M1UI::TreeRow::clear_row_list();
+    m_auto_edge_row = nullptr;
 
     // re-create the scroll area widget and its layout
     this->createScrollWidget();

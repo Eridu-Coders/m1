@@ -197,6 +197,11 @@ namespace M1Env{
     static const char* SUBTITLE_ICON_PATH = "../m1_src/Icons/subtitle.svg";                     ///<
     static const char* ADD_NAME_ICON_PATH = "../m1_src/Icons/names.svg";                        ///<
     static const char* ADD_TERM_ICON_PATH = "../m1_src/Icons/terms.svg";                        ///<
+    /// URL prefix of the internal links of the HTML view (<prefix>item/<ItemID> --> go to that vertex in the left tree).
+    /// An https URL on a reserved, never-resolving host (RFC 2606 .invalid): QtWebEngine does not report clicks on custom
+    /// schemes (even registered ones) from a setHtml() page
+    static const char* INTERNAL_LINK_HOST = "m1.invalid";
+    static const char* INTERNAL_LINK_PREFIX = "https://m1.invalid/";
     static const char* BACK_ICON_PATH = "../m1_src/Icons/back.svg";                             ///<
     static const char* HOME_ICON_PATH = "../m1_src/Icons/home.svg";                             ///<
     static const char* FORWARD_ICON_PATH = "../m1_src/Icons/forward.svg";                       ///<

@@ -356,7 +356,22 @@ QString M1MidPlane::TEI_ChunkInterp::getHtmlVirtual(){
     return baseText();
 }
 
+QSet<M1Env::ItemID> M1MidPlane::TEI_ChunkInterp::cm_highlighted;
+
 QString M1MidPlane::TEI_ChunkInterp::baseText(){
+    // occurrence highlighted on a lexicon entry's page: white on a dark background, instead of the usual <name>/<term> colors
+    if(cm_highlighted.contains(m_myself->item_id())){
+        QString l_inner;
+        if(m_chunk_tag == "name" || m_chunk_tag == "term") l_inner = TEI_Container::baseText();
+        else{
+            cm_highlighted.remove(m_myself->item_id());
+            l_inner = baseText();
+            cm_highlighted.insert(m_myself->item_id());
+        }
+        // names: dark pink, terms: dark purple
+        const char* l_bg = m_chunk_tag == "name" ? "#a3195b" : m_chunk_tag == "term" ? "#4b1f7a" : "#335";
+        return QString("<span style=\"color: white; background-color: %1;\">%2</span>").arg(l_bg).arg(l_inner);
+    }
     if(m_chunk_tag == "Characters") return m_myself->text();
     // <name>/<term>/<title> are containers: their text is in their sub-chunks (their own label is
     // "[tag] joined text"). TEI_Container::baseText() falls back on the label when there are no
@@ -668,6 +683,10 @@ QList<M1Store::Item_lv2*> M1MidPlane::LexiconEntryInterp::senseEdges() const{
     return l_ret;
 }
 
+/// links of the lexicon pages: same dark red as the tree's current (AUTO edge) row background, underlined on hover only
+static const QString g_lexicon_link_css(
+    "<style>a {color: #800000; text-decoration: none;} a:hover {text-decoration: underline;}</style>\n");
+
 /**
  * @brief dictionary-like display: headword (label without its "[category]" prefix), category, language, key, numbered senses
  * and number of occurrences
@@ -689,7 +708,7 @@ QString M1MidPlane::LexiconEntryInterp::getHtmlVirtual(){
     for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
         if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::LEXICON_OOCUR_DOWN_SIID)) l_occur_count++;
 
-    QString l_html = QString("<div style=\"font-family: serif;\">\n<p style=\"margin-bottom: 0.3em;\">"
+    QString l_html = g_lexicon_link_css + QString("<div style=\"font-family: serif;\">\n<p style=\"margin-bottom: 0.3em;\">"
                              "<span style=\"font-size: x-large; font-weight: bold;\">%1</span>").arg(l_headword.toHtmlEscaped());
     if(l_category.length() > 0) l_html += QString(" <span style=\"font-style: italic; color: #555;\">%1</span>").arg(l_category.toHtmlEscaped());
     if(l_lang.length() > 0) l_html += QString(" <span style=\"color: #555;\">[%1]</span>").arg(l_lang.toHtmlEscaped());
@@ -713,6 +732,101 @@ QString M1MidPlane::LexiconEntryInterp::getHtmlVirtual(){
     l_html += QString("<p style=\"font-size: small; color: #777;\">%1%2 occurrence%3</p>\n</div>\n")
                   .arg(l_key.length() > 0 ? QString("Key: %1 — ").arg(l_key.toHtmlEscaped()) : QString())
                   .arg(l_occur_count).arg(l_occur_count == 1 ? "" : "s");
+    m_occurrence_paragraphs = occurrenceParagraphs();
+    if(l_occur_count > 0) l_html += "<h3>Occurrences</h3>\n" + occurrencesHtml(0);
+    return l_html;
+}
+
+/// TEI parent of a node: origin of the live OWNS edge leading to it (= target of its BLNGS reciprocal); nullptr if none.
+/// Searched from the top of the ring: BLNGS (ascending) edges sit above the AUTO edge, while starting from AUTO would
+/// first go through all the OWNS edges of a container (very slow for a <div>)
+static M1Store::Item_lv2* teiParentOf(M1Store::Item_lv2* p_node){
+    for(M1Store::Item_lv2_iterator l_it = p_node->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID) && l_it.at()->hasReciprocal() &&
+            l_it.at()->getReciprocalEdge_lv2()->isOfType(M1Env::OWNS_SIID))
+            return l_it.at()->getTarget_lv2();
+    return nullptr;
+}
+
+/**
+ * @brief the paragraphs holding this entry's occurrences (OCCLX edges, in edge order), one item per paragraph
+ * (several occurrences in the same paragraph are grouped). An occurrence outside any <p> (heading, table cell, list item, ...)
+ * uses its closest non-chunk container instead
+ */
+QList<M1MidPlane::LexiconEntryInterp::OccurrenceParagraph> M1MidPlane::LexiconEntryInterp::occurrenceParagraphs() const{
+    QList<OccurrenceParagraph> l_ret;
+    QHash<M1Env::ItemID, int> l_index;   // paragraph ID --> position in l_ret
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
+        if(!l_it.at()->isFullEdge() || l_it.at()->isDead() || !l_it.at()->isOfType(M1Env::LEXICON_OOCUR_DOWN_SIID)) continue;
+        M1Store::Item_lv2* l_chunk = l_it.at()->getTarget_lv2();
+
+        // walk up: first non-chunk container (fallback), first <p>, first <div>
+        M1Store::Item_lv2* l_container = nullptr;
+        M1Store::Item_lv2* l_para = nullptr;
+        M1Store::Item_lv2* l_div = nullptr;
+        M1Store::Item_lv2* l_text = nullptr;
+        QSet<M1Env::ItemID> l_seen;
+        for(M1Store::Item_lv2* l_cur = teiParentOf(l_chunk); l_cur != nullptr && !l_seen.contains(l_cur->item_id()); l_cur = teiParentOf(l_cur)){
+            l_seen.insert(l_cur->item_id());
+            if(l_cur->isOfType(M1Env::TEXT_SIID)){l_text = l_cur; break;}
+            if(l_container == nullptr && !l_cur->isOfType(M1Env::TEXT_CHUNK_SIID)) l_container = l_cur;
+            if(l_para == nullptr && l_cur->isOfType(M1Env::TEXT_PARA_SIID)) l_para = l_cur;
+            if(l_div == nullptr && l_cur->isOfType(M1Env::TEXT_DIV_SIID)) l_div = l_cur;
+        }
+        M1Store::Item_lv2* l_shown = l_para != nullptr ? l_para : l_container;
+        // directly in a <div> (e.g. its <head>), or a <p>-less container that is itself a <div>
+        if(l_shown == nullptr || l_shown->isOfType(M1Env::TEXT_DIV_SIID)) l_shown = teiParentOf(l_chunk);
+        if(l_shown == nullptr) continue;
+
+        auto l_found = l_index.constFind(l_shown->item_id());
+        if(l_found != l_index.constEnd()) l_ret[*l_found].m_chunks.insert(l_chunk->item_id());
+        else{
+            l_index.insert(l_shown->item_id(), l_ret.size());
+            OccurrenceParagraph l_op;
+            l_op.m_paragraph = l_shown;
+            l_op.m_div = l_div;
+            l_op.m_text = l_text;
+            l_op.m_chunks.insert(l_chunk->item_id());
+            l_ret.append(l_op);
+        }
+    }
+    return l_ret;
+}
+
+/**
+ * @brief HTML of occurrence paragraphs p_start to p_start + OCCURRENCE_PAGE - 1, each rendered as on its own page with the
+ * occurrence(s) highlighted, followed by "Go to paragraph" / "Go to enclosing div" links; then, if more remain, a
+ * "Next 10 occurrences" link (element id m1-more-occ) that MainWindow::internalLinkClicked() replaces with the next page
+ */
+QString M1MidPlane::LexiconEntryInterp::occurrencesHtml(int p_start){
+    // computed by getHtmlVirtual() (the page these occurrences are appended to)
+    if(m_occurrence_paragraphs.isEmpty()) m_occurrence_paragraphs = occurrenceParagraphs();
+    const QList<OccurrenceParagraph>& l_paragraphs = m_occurrence_paragraphs;
+    const QString l_link_style("font-size: small; margin-right: 1.5em;");
+    QString l_html;
+    for(int i = p_start; i < l_paragraphs.size() && i < p_start + OCCURRENCE_PAGE; i++){
+        const OccurrenceParagraph& l_op = l_paragraphs[i];
+        TEI_ChunkInterp::cm_highlighted = l_op.m_chunks;
+        QString l_para_html = getInterp(l_op.m_paragraph)->baseText();
+        TEI_ChunkInterp::cm_highlighted.clear();
+
+        l_html += QString("<div style=\"border-left: 3px solid #bbb; padding-left: 0.8em; margin-bottom: 1.2em;\">\n%1\n"
+                          "<p style=\"margin-top: 0.2em;\"><a style=\"%2\" href=\"%3item/%4\">Go to paragraph</a>")
+                      .arg(l_para_html).arg(l_link_style).arg(M1Env::INTERNAL_LINK_PREFIX).arg(l_op.m_paragraph->item_id());
+        if(l_op.m_div != nullptr)
+            l_html += QString("<a style=\"%1\" href=\"%2item/%3\">Go to enclosing div</a>")
+                          .arg(l_link_style).arg(M1Env::INTERNAL_LINK_PREFIX).arg(l_op.m_div->item_id());
+        if(l_op.m_text != nullptr)
+            l_html += QString("<span style=\"font-size: small; color: #777;\">%1</span>").arg(QString(l_op.m_text->text()).toHtmlEscaped());
+        l_html += "</p>\n</div>\n";
+    }
+    const int l_next = p_start + OCCURRENCE_PAGE;
+    if(l_next < l_paragraphs.size())
+        l_html += QString("<p id=\"m1-more-occ\"><a href=\"%1occurrences/%2/%3\">Next %4 occurrences</a> "
+                          "<span style=\"font-size: small; color: #777;\">(%5 more)</span></p>\n")
+                      .arg(M1Env::INTERNAL_LINK_PREFIX).arg(m_myself->item_id()).arg(l_next)
+                      .arg(std::min<qsizetype>(OCCURRENCE_PAGE, l_paragraphs.size() - l_next))
+                      .arg(l_paragraphs.size() - l_next);
     return l_html;
 }
 
@@ -994,7 +1108,7 @@ QString M1MidPlane::LexiconFolderInterp::getHtmlVirtual(){
     QString l_label(m_myself->text());
     QList<M1Store::Item_lv2*> l_entries = entries();
 
-    QString l_html = QString("<h2>%1</h2>\n<p style=\"color: #555;\">[%2] — %3 entr%4</p>\n")
+    QString l_html = g_lexicon_link_css + QString("<h2>%1</h2>\n<p style=\"color: #555;\">[%2] — %3 entr%4</p>\n")
                          .arg(categoryLabel(l_label).toHtmlEscaped()).arg(l_label.toHtmlEscaped())
                          .arg(l_entries.size()).arg(l_entries.size() == 1 ? "y" : "ies");
     if(l_entries.isEmpty()) return l_html;
@@ -1018,12 +1132,15 @@ QString M1MidPlane::LexiconFolderInterp::getHtmlVirtual(){
             QStringList l_words = QString(l_first_sense->text()).split(ls_re_space, Qt::SkipEmptyParts);
             l_sense_start = QStringList(l_words.mid(0, 10)).join(" ") + (l_words.size() > 10 ? " …" : "");
         }
-        l_html += QString("<tr><td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%1</td>"
+        // entry name = internal link to the entry (MainWindow::internalLinkClicked() --> gotoVertex())
+        l_html += QString("<tr><td style=\"padding: 0.2em 0.6em; vertical-align: top;\"><a href=\"%4item/%5\">%1</a></td>"
                           "<td style=\"padding: 0.2em 0.6em; vertical-align: top; text-align: right;\">%2</td>"
                           "<td style=\"padding: 0.2em 0.6em; vertical-align: top;\">%3</td></tr>\n")
                       .arg(QString(l_entry->text()).remove(ls_re_prefix).toHtmlEscaped())
                       .arg(l_occur_count)
-                      .arg(l_sense_start.toHtmlEscaped());
+                      .arg(l_sense_start.toHtmlEscaped())
+                      .arg(M1Env::INTERNAL_LINK_PREFIX)
+                      .arg(l_entry->item_id());
     }
     l_html += "</table>\n";
     return l_html;
