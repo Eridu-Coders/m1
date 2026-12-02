@@ -896,6 +896,25 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
 
             cm_indent.chop(l_indent_count);
         }
+        // <eg xml:space="preserve">: block of preformatted text (line breaks kept). The whole content is read at once
+        // (sub-elements flattened, end element consumed) into a single Characters chunk owned by the TEIEG node
+        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "eg"){
+            M1Store::Item_lv2* l_eg = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "<eg>");
+            l_eg->setType(M1Env::TEXT_EG_SIID);
+            cm_tei_elements_stack.top().item()->linkTo(l_eg, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+            QString l_text = l_xml_reader.readElementText(QXmlStreamReader::IncludeChildElements);
+            if(l_xml_reader.hasError()) throw M1Env::M1Exception(QString("<eg> could not be read: %1").arg(l_xml_reader.errorString()), 1045);
+            // only the whitespace around the block goes (the line structure inside is kept)
+            l_text = l_text.trimmed();
+            if(l_text.length() > 0){
+                cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::Paragraph, l_eg));
+                create_chunk(l_text, "Characters");
+                cm_tei_elements_stack.pop();
+            }
+            // @xml:id / @ref of the start tag go to the <eg> node (see the end of the loop)
+            cm_last_created = l_eg;
+            qCDebug(g_cat_tei).noquote() << cm_indent << QString("<eg> %1 line(s)").arg(l_text.count('\n') + 1);
+        }
         // <quote> in a <cit>, or in block position (directly in a <div> or the <body>): paragraph-level quote
         else if(!l_in_table && l_tt == QXmlStreamReader::StartElement && l_tok_name == "quote" &&
                 (cm_tei_elements_stack.empty() || cm_tei_elements_stack.top().type() == TEIEntityType::Div ||

@@ -246,6 +246,8 @@ extern M1Env::SpecialItemID TEXT_CELL_SIID;
 extern M1Env::SpecialItemID TEXT_FIGURE_SIID;
 // [TXQTE] Special Vertex ID of "TEI <quote> (type)"
 extern M1Env::SpecialItemID TEXT_QUOTE_SIID;
+// [TEIEG] Special Vertex ID of "TEI <eg> (type)"
+extern M1Env::SpecialItemID TEXT_EG_SIID;
 // [TXLST] Special Vertex ID of "TEI <list> (type)"
 extern M1Env::SpecialItemID TEXT_LIST_SIID;
 // [TXITM] Special Vertex ID of "TEI <item> (type)"
@@ -513,7 +515,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 5;
+    const unsigned int GRAPH_LATEST_VERSION = 2;
 
     class GraphInit{
         public:
@@ -521,9 +523,6 @@ extern M1Env::SpecialItemID NT_SP_SIID;
             static void dbg_dump_pseudo_constants();
             static void init_base();
             static void v_01_to_02();
-            static void v_02_to_03();
-            static void v_03_to_04();
-            static void v_04_to_05();
             static void upgrade_step(unsigned int p_from_version);
             static void data_migration_step(unsigned int p_to_version);
             static QList<M1Env::SpecialItemID> cm_gram_attr_list; 

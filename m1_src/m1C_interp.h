@@ -811,6 +811,20 @@ public:
     QString baseTextStyled(const QString& p_extra_style);
 };
 
+/// <eg xml:space="preserve">: preformatted block, displayed like a paragraph-level <quote> but upright, line breaks kept
+class TEI_EgInterp : public TEI_Container{
+    Q_OBJECT
+public:
+    static TEI_EgInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
+
+    TEI_EgInterp(M1Store::Item_lv2* p_myself);
+    virtual QString className() {return "TEI_EgInterp";}
+    virtual void buildTextDoc(TEI_DocBuilder& p_builder);
+    virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
+    virtual QString getHtmlVirtual();
+    virtual QString baseText();
+};
+
 class TEI_ListInterp : public TEI_Container{
     Q_OBJECT
 public:

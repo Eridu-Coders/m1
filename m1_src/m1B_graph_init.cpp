@@ -200,6 +200,7 @@ M1Env::SpecialItemID M1Env::TEXT_ROW_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_CELL_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_FIGURE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_QUOTE_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::TEXT_EG_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_LIST_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_ITEM_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::LEXICON_ENTRY_SIID = G_NONEX_SI_ID;
@@ -456,6 +457,7 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::TEXT_CELL_SIID = M1Store::StorageStatic::getSpecialID("TXTCL");
     M1Env::TEXT_FIGURE_SIID = M1Store::StorageStatic::getSpecialID("TXFIG");
     M1Env::TEXT_QUOTE_SIID = M1Store::StorageStatic::getSpecialID("TXQTE");
+    M1Env::TEXT_EG_SIID = M1Store::StorageStatic::getSpecialID("TEIEG");
     M1Env::TEXT_LIST_SIID = M1Store::StorageStatic::getSpecialID("TXLST");
     M1Env::TEXT_ITEM_SIID = M1Store::StorageStatic::getSpecialID("TXITM");
     M1Env::LEXICON_ENTRY_SIID = M1Store::StorageStatic::getSpecialID("LEXEY");
@@ -1617,6 +1619,66 @@ void M1Env::GraphInit::init_base(){
         // icon path
         M1Env::TEXT_ITEM_ICON_PATH);
     l_txitm->setType("TYPE_");
+
+    // creation of "Lexicon Entry"
+    qCDebug(g_cat_silence) << QString("Creating <[LEXEY]-Lexicon Entry> item");
+    M1Store::Item_lv2* l_lexey = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Entry",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LEXEY",
+        // icon path
+        M1Env::LEXICON_ENTRY_ICON_PATH);
+    l_lexey->setType("TYPE_");
+
+    // creation of "Lexicon Folder"
+    qCDebug(g_cat_silence) << QString("Creating <[LEXFL]-Lexicon Folder> item");
+    M1Store::Item_lv2* l_lexfl = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Folder",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LEXFL",
+        // icon path
+        M1Env::LEXICON_FOLDR_ICON_PATH);
+    l_lexfl->setType("TYPE_");
+
+    // creation of "Lexicon Sense"
+    qCDebug(g_cat_silence) << QString("Creating <[LXSNS]-Lexicon Sense> item");
+    M1Store::Item_lv2* l_lxsns = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Lexicon Sense",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "LXSNS",
+        // icon path
+        M1Env::LEXICON_SENSE_ICON_PATH);
+    l_lxsns->setType("TYPE_");
+
+    // creation of "TEI Subtitle"
+    qCDebug(g_cat_silence) << QString("Creating <[TXTST]-TEI Subtitle> item");
+    M1Store::Item_lv2* l_txtst = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "TEI Subtitle",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "TXTST",
+        // icon path
+        M1Env::SUBTITLE_ICON_PATH);
+    l_txtst->setType("TYPE_");
 
     // creation of "Book (type)"
     qCDebug(g_cat_silence) << QString("Creating <[TXTBK]-Book (type)> item");
@@ -7543,81 +7605,20 @@ void M1Env::GraphInit::init_base(){
  * @brief graph upgrade from version 1 to version 2
  */
 void M1Env::GraphInit::v_01_to_02(){
-    // creation of "Lexicon Entry"
-    qCDebug(g_cat_silence) << QString("Creating <[LEXEY]-Lexicon Entry> item");
-    M1Store::Item_lv2* l_lexey = M1Store::Item_lv2::getNew(
+    // creation of "TEI <eg> (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[TEIEG]-TEI <eg> (type)> item");
+    M1Store::Item_lv2* l_teieg = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
         // label
-        "Lexicon Entry",
+        "TEI <eg> (type)",
         // Special Item flag
         M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
         // mnemonic
-        "LEXEY",
+        "TEIEG",
         // icon path
-        M1Env::LEXICON_ENTRY_ICON_PATH);
-    l_lexey->setType("TYPE_");
-
-    // creation of "Lexicon Folder"
-    qCDebug(g_cat_silence) << QString("Creating <[LEXFL]-Lexicon Folder> item");
-    M1Store::Item_lv2* l_lexfl = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "Lexicon Folder",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "LEXFL",
-        // icon path
-        M1Env::LEXICON_FOLDR_ICON_PATH);
-    l_lexfl->setType("TYPE_");
-}
-
-/**
- * @brief graph upgrade from version 2 to version 3
- */
-void M1Env::GraphInit::v_02_to_03(){
-    // creation of "Lexicon Sense"
-    qCDebug(g_cat_silence) << QString("Creating <[LXSNS]-Lexicon Sense> item");
-    M1Store::Item_lv2* l_lxsns = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "Lexicon Sense",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "LXSNS",
-        // icon path
-        M1Env::LEXICON_SENSE_ICON_PATH);
-    l_lxsns->setType("TYPE_");
-}
-
-/**
- * @brief graph upgrade from version 3 to version 4
- */
-void M1Env::GraphInit::v_03_to_04(){
-    // creation of "TEI Subtitle"
-    qCDebug(g_cat_silence) << QString("Creating <[TXTST]-TEI Subtitle> item");
-    M1Store::Item_lv2* l_txtst = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "TEI Subtitle",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "TXTST",
-        // icon path
-        M1Env::SUBTITLE_ICON_PATH);
-    l_txtst->setType("TYPE_");
-}
-
-/**
- * @brief graph upgrade from version 4 to version 5
- */
-void M1Env::GraphInit::v_04_to_05(){
+        M1Env::HL_QUOTE_ICON_PATH);
+    l_teieg->setType("TYPE_");
 }
 
 /**
@@ -7626,9 +7627,6 @@ void M1Env::GraphInit::v_04_to_05(){
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
         case 1: v_01_to_02(); break;
-        case 2: v_02_to_03(); break;
-        case 3: v_03_to_04(); break;
-        case 4: v_04_to_05(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7638,8 +7636,6 @@ void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
  */
 void M1Env::GraphInit::data_migration_step(unsigned int p_to_version){
     switch(p_to_version){
-        case 5: M1Store::StorageStatic::migratePersonSearchStrings(); // search strings (label + fields) of the existing Person nodes
-            break;
         default: break;
     }
 }

@@ -560,17 +560,19 @@ g_vertices = [
                                                                                                                       'SI_IS_SELECTABLE'],                'TEXT_FIGURE_ICON_PATH',  'TEXT_FIGURE_SIID'],
     [1, 'TEI <quote> (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXQTE', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_QUOTE_SIID'],
+    [2, 'TEI <eg> (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TEIEG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                      'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_EG_SIID'],
     [1, 'TEI <list> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXLST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'TEXT_LIST_ICON_PATH',    'TEXT_LIST_SIID'],
     [1, 'TEI <item> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXITM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'TEXT_ITEM_ICON_PATH',    'TEXT_ITEM_SIID'],
-    [2, 'Lexicon Entry',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXEY', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'Lexicon Entry',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXEY', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'LEXICON_ENTRY_ICON_PATH','LEXICON_ENTRY_SIID'],
-    [2, 'Lexicon Folder',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'Lexicon Folder',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LEXFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'LEXICON_FOLDR_ICON_PATH','LEXICON_FOLDR_SIID'],
-    [3, 'Lexicon Sense',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LXSNS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'Lexicon Sense',                ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'LXSNS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'LEXICON_SENSE_ICON_PATH','LEXICON_SENSE_SIID'],
-    [4, 'TEI Subtitle',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'TEI Subtitle',                 ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXTST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'SUBTITLE_ICON_PATH',     'SUBTITLE_SIID'],
     [1, 'Book (type)',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTBK', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'BOOK_ICON_PATH',         'TEXT_BOOK_SIID'],
     [1, 'Chapter (type)',               ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TXTCH', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'CHAPTER_ICON_PATH',      'TEXT_CHAPTER_SIID'],
@@ -598,7 +600,6 @@ g_vertices = [
 # migration code can use the *_SIID constants; the structural upgrade steps v_xx_to_yy() run before). A version may have only
 # a data migration (no new rows): its v_xx_to_yy() is then empty
 g_data_migrations = {
-    5: 'M1Store::StorageStatic::migratePersonSearchStrings(); // search strings (label + fields) of the existing Person nodes',
 }
 
 g_declaration_template = """

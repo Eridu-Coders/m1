@@ -334,21 +334,6 @@ void M1Store::StorageStatic::runDataMigrations(){
 }
 
 /**
- * @brief data migration of version 5: search string (label + fields, see Item_lv2::updateSearchStringFromFields()) of every
- * existing Person node (instances of PERSN, found through the ITO edges of the Person type node)
- */
-void M1Store::StorageStatic::migratePersonSearchStrings(){
-    int l_count = 0;
-    M1Store::Item_lv2* l_person_type = M1Store::Item_lv2::getExisting(M1Env::PERS_TYPE_SIID);
-    for(M1Store::Item_lv2_iterator l_it = l_person_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
-        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID) && l_it.at()->getTarget_lv2()->isFullVertex()){
-            l_it.at()->getTarget_lv2()->updateSearchStringFromFields();
-            l_count++;
-        }
-    qCDebug(g_cat_silence) << QString("Person search strings: %1 Person node(s) processed").arg(l_count);
-}
-
-/**
  * @brief M1Store::Storage::loadIcons
  */
 void M1Store::StorageStatic::loadIcons(){

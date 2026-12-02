@@ -619,7 +619,7 @@ bool M1UI::TreeDisplay::isTeiNode(M1Store::Item_lv2* p_vertex){
     static const QList<M1Env::SpecialItemID*> ls_tei_types{
         &M1Env::WORKS_SIID, &M1Env::SUBTITLE_SIID, &M1Env::TEXT_SIID, &M1Env::TEXT_DIV_SIID, &M1Env::TEXT_PARA_SIID,
         &M1Env::TEXT_CHUNK_SIID, &M1Env::TEXT_TABLE_SIID, &M1Env::TEXT_ROW_SIID, &M1Env::TEXT_CELL_SIID,
-        &M1Env::TEXT_FIGURE_SIID, &M1Env::TEXT_QUOTE_SIID, &M1Env::TEXT_LIST_SIID, &M1Env::TEXT_ITEM_SIID,
+        &M1Env::TEXT_FIGURE_SIID, &M1Env::TEXT_QUOTE_SIID, &M1Env::TEXT_EG_SIID, &M1Env::TEXT_LIST_SIID, &M1Env::TEXT_ITEM_SIID,
         &M1Env::LEXICON_ENTRY_SIID, &M1Env::LEXICON_FOLDR_SIID, &M1Env::LEXICON_SENSE_SIID};
     for(M1Env::SpecialItemID* l_type : ls_tei_types)
         if(p_vertex->isOfType(*l_type)) return true;

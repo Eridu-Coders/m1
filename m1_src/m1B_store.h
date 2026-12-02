@@ -119,7 +119,6 @@ namespace M1Store{
         static void upgradeGraph();
         static void runDataMigrations();
     public:
-        static void migratePersonSearchStrings();
     private:
 
         static void dbgUtilDump();

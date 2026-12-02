@@ -204,6 +204,7 @@ void M1MidPlane::TEI_Container::initialize(){
                                                                 l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_CELL_SIID)||
                                                                 l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_FIGURE_SIID)||
                                                                 l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_QUOTE_SIID)||
+                                                                l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_EG_SIID)||
                                                                 l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_LIST_SIID)||
                                                                 l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_ITEM_SIID)) ||
                       (l_it.at()->isOfType(M1Env::TEXT_HIGHLIGHT_QUOTE_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_HIGHLIGHT_SIID))))
@@ -601,6 +602,29 @@ QString M1MidPlane::TEI_QuoteInterp::baseText(){
 /// same as baseText() with extra CSS appended to the <p> style (used by <cit> to remove the bottom margin)
 QString M1MidPlane::TEI_QuoteInterp::baseTextStyled(const QString& p_extra_style){
     return "<p style=\"padding-left: 2em; font-style: italic;" + p_extra_style + "\">" + TEI_Container::baseText() + "</p>\n";
+}
+
+/** --------------------------------------------------------------- TEI_EgInterp ---------------------------------
+ * @brief <eg xml:space="preserve">: as a paragraph-level <quote> (indented block), upright, line breaks kept
+ */
+M1MidPlane::TEI_EgInterp* M1MidPlane::TEI_EgInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a TEI_EgInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::TEI_EgInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::TEXT_EG_SIID)) l_ret = new TEI_EgInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+M1MidPlane::TEI_EgInterp::TEI_EgInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
+QString M1MidPlane::TEI_EgInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    return QString("<eg> %1")
+        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+}
+QString M1MidPlane::TEI_EgInterp::getHtmlVirtual(){
+    return this->baseText();
+}
+QString M1MidPlane::TEI_EgInterp::baseText(){
+    return "<p style=\"padding-left: 2em; white-space: pre-wrap;\">" + TEI_Container::baseText() + "</p>\n";
 }
 
 /** --------------------------------------------------------------- TEI_ListInterp ---------------------------------

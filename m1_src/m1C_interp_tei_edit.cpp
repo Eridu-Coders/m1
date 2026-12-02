@@ -291,12 +291,18 @@ public:
     void pushAncestor(M1Env::ItemID p_id){ m_ancestor_stack.append(p_id); }
     void popAncestor(){ m_ancestor_stack.removeLast(); }
 
+    /// inside an <eg> (preformatted block): line breaks of the chunk texts are kept (see insertChunkText())
+    void beginPreserveLines(){ m_preserve_lines++; }
+    void endPreserveLines(){ m_preserve_lines--; }
+
     void insertChunkText(M1Store::Item_lv2* p_chunk, const QString& p_text){
         ensureInline();
         QTextCharFormat l_fmt = m_style_stack.last();
         l_fmt.setProperty(TEIEdit::PropKind, TEIEdit::KindText);
         l_fmt.setProperty(TEIEdit::PropItemId, QVariant::fromValue(p_chunk->item_id()));
-        m_cursor.insertText(p_text, l_fmt);
+        // <eg>: '\n' shown as a line separator (soft break, same block) --> the block structure is unchanged;
+        // turned back into '\n' by saveToGraphInternal()
+        m_cursor.insertText(m_preserve_lines > 0 ? QString(p_text).replace('\n', QChar::LineSeparator) : p_text, l_fmt);
         m_text_records.insert(p_chunk->item_id(), TextRecord{p_text, m_ancestor_stack});
     }
     void insertSeparator(M1Store::Item_lv2* p_chunk, TEIEdit::SeparatorField p_field, const QString& p_value){
@@ -348,6 +354,7 @@ public:
     QMap<M1Env::ItemID, TextRecord> m_text_records;
     QMap<SepKey, QString> m_sep_records;
     int m_synthetic_len = 0;
+    int m_preserve_lines = 0;           ///< > 0: inside an <eg> (see insertChunkText())
     int m_block_count = 0;
 
 private:
@@ -780,7 +787,8 @@ public slots:
                 QTextCharFormat l_fmt = l_frag.charFormat();
                 M1Env::ItemID l_id = l_fmt.property(TEIEdit::PropItemId).toULongLong();
                 switch(l_fmt.intProperty(TEIEdit::PropKind)){
-                case TEIEdit::KindText: l_texts[l_id] += l_frag.text(); break;
+                // line separators (soft breaks: <eg> line breaks, Shift+Enter) are stored as '\n'
+                case TEIEdit::KindText: l_texts[l_id] += QString(l_frag.text()).replace(QChar::LineSeparator, '\n'); break;
                 case TEIEdit::KindSeparator: l_seps[TEI_DocBuilder::SepKey(l_id, l_fmt.intProperty(TEIEdit::PropField))] += l_frag.text(); break;
                 case TEIEdit::KindSynthetic: l_synthetic_len += l_frag.length(); break;
                 default: break;
@@ -1834,6 +1842,20 @@ void M1MidPlane::TEI_QuoteInterp::buildTextDoc(TEI_DocBuilder& p_builder){
     l_cf.setFontItalic(true);
     p_builder.beginBlockOwner(m_myself, l_bf, l_cf);
     p_builder.buildContent(this);
+    p_builder.endBlockOwner();
+}
+
+/** --------------------------------------------------------------- TEI_EgInterp ---------------------------------
+ * @brief indented block like a paragraph-level <quote>, upright (proportional font), line breaks kept as soft breaks
+ */
+void M1MidPlane::TEI_EgInterp::buildTextDoc(TEI_DocBuilder& p_builder){
+    QTextBlockFormat l_bf;
+    l_bf.setLeftMargin(30);
+    l_bf.setBottomMargin(6);
+    p_builder.beginBlockOwner(m_myself, l_bf, QTextCharFormat());
+    p_builder.beginPreserveLines();
+    p_builder.buildContent(this);
+    p_builder.endPreserveLines();
     p_builder.endBlockOwner();
 }
 
