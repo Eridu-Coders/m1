@@ -117,7 +117,8 @@ QString M1Store::Archive::typeName(const Item_lv0* p_img){
         if(l_si >= StorageStatic::cm_next_special){l_names << QString("SI#%1").arg(l_si); continue;}
         SpecialItem* l_special = StorageStatic::getSpecialItemPointer(l_si);
         QString l_name = l_special->label();
-        l_name.remove(QRegularExpression("\\s*\\(type\\)$"));
+        static const QRegularExpression ls_type_suffix("\\s*\\(type\\)$");
+        l_name.remove(ls_type_suffix);
         l_names << (l_name.isEmpty() ? l_special->mnemonic() : l_name);
     }
     return l_names.isEmpty() ? QString("(untyped)") : l_names.join("/");
@@ -178,19 +179,23 @@ M1Store::TxDescription M1Store::Archive::describeTransaction(int p_index){
             l_described.insert(p_edge->p.e.f.m_e_reciprocal);
     };
 
-    // 1. new full vertices, with the edge that leads to them
+    // 1. new full vertices, with the edge that leads to them: the first new (non-AUTO) full edge of the transaction
+    // targeting the vertex from another item. Indexed by target in one pass (a scan of all the items per new vertex
+    // was quadratic: minutes for an import transaction)
+    QHash<ItemID, const Item_lv0*> l_first_edge_to;
+    for(const ParsedItem& l_edge_item : std::as_const(l_tx.m_items)){
+        const Item_lv0* l_e = l_after[l_edge_item.m_id].item();
+        if(!l_edge_item.m_new || l_nature(l_e) != FULL_EDGE || l_isAuto(l_e)) continue;
+        if(l_e->p.e.f.m_v_target != l_e->p.e.f.m_v_origin && !l_first_edge_to.contains(l_e->p.e.f.m_v_target))
+            l_first_edge_to.insert(l_e->p.e.f.m_v_target, l_e);
+    }
     for(const ParsedItem& l_item : std::as_const(l_tx.m_items)){
         const Item_lv0* l_v = l_after[l_item.m_id].item();
         if(!l_item.m_new || l_nature(l_v) != FULL_VERTEX) continue;
         QString l_line = QString("new %1 %2").arg(typeName(l_v), q(imageText(l_v, l_strings)));
-        for(const ParsedItem& l_edge_item : std::as_const(l_tx.m_items)){
-            const Item_lv0* l_e = l_after[l_edge_item.m_id].item();
-            if(!l_edge_item.m_new || l_nature(l_e) != FULL_EDGE || l_isAuto(l_e)) continue;
-            if(l_e->p.e.f.m_v_target == l_item.m_id && l_e->p.e.f.m_v_origin != l_item.m_id){
-                l_line += QString(" under %1 (%2)").arg(l_name(l_e->p.e.f.m_v_origin), typeName(l_e));
-                l_markEdge(l_e);
-                break;
-            }
+        if(const Item_lv0* l_e = l_first_edge_to.value(l_item.m_id, nullptr)){
+            l_line += QString(" under %1 (%2)").arg(l_name(l_e->p.e.f.m_v_origin), typeName(l_e));
+            l_markEdge(l_e);
         }
         l_main << l_line;
     }

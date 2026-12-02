@@ -429,7 +429,7 @@ g_special_vertices = [
     # ---------------------------------------------------------------------
     # Edge-less vertex types
     [1, 'FOLDR', 'Folder',                    ['SI_IS_TYPE', 'SI_IS_SELECTABLE'],          'FOLDER_ICON_PATH',          'FOLDER_SIID', None,                'Special Vertex ID (Vertex type) of folders (ordinary vertices with no special role)'],
-    [1, 'WFORM', 'Word form',                 'SI_IS_TYPE | SI_IS_ICON_TYPE',              'WFORM_ICON_PATH',           'WFORM_SIID', None,                 'Special Vertex ID (Vertex type) of word form vertices'],
+    [1, 'WFORM', 'Word form',                 ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'WFORM_ICON_PATH',           'WFORM_SIID', None,                 'Special Vertex ID (Vertex type) of word form vertices'],
     [1, 'URLNK', 'URL link',                  'SI_IS_TYPE',                                'TEXT_URL_LINK_ICON_PATH',   'TEXT_URL_LINK_SIID', None,         'Special Vertex ID (Vertex type) Url link'],
     # Edge types
     [1, 'AUTO_', 'Auto edge',                 ['SI_IS_TYPE', 'SI_EDGE_TYPE'],              'AUTO_ICON_PATH',            'AUTO_SIID', None,                 'Special Vertex ID (Edge type) of AUTO edges'],

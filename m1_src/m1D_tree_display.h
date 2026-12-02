@@ -16,7 +16,15 @@ namespace M1UI{
     class TreeDisplay : public QScrollArea
     {
         Q_OBJECT
+    public:
+        /// behaviour of Drag & Drop (combo box of the left tree toolbar), in the order of the combo box items
+        enum class DropMode{
+            Link = 0,   ///< new edge of the selected type to the dragged vertex
+            Move,       ///< new edge identical to the dragged one from the drop origin, the dragged one is deleted
+            Merge       ///< the dragged vertex is merged into the drop row's vertex (labels, types, edges)
+        };
     private:
+        DropMode m_drop_mode = DropMode::Link;
         // void addTestWidgets();
         void addRow(M1Store::Item_lv2* p_root);
         M1UI::TreeRow* addRowRecur(M1Store::Item_lv2* p_root,
@@ -70,6 +78,7 @@ namespace M1UI{
         void setEdgeForMenuActions(M1Store::Item_lv2* p_edge){m_edge_for_menu_actions = p_edge;}
         void restoreAcceptDrop();
         void setShowFields(bool p_show_fields){m_show_fields = p_show_fields;}
+        DropMode dropMode() const {return m_drop_mode;}
         bool showFields() const {return m_show_fields;}
         void ensureValidRoot();
         MainWindow* mainWindow() const {return m_main_window;}
@@ -84,6 +93,7 @@ namespace M1UI{
         void focusedVertexReceive(M1Store::Item_lv2* p_vertex){emit emitFocusedVertex(p_vertex);}
         void edgeTypeSelected(int p_index);
         void vertexTypeSelected(int p_index);
+        void dropModeSelected(int p_index){m_drop_mode = static_cast<DropMode>(p_index);}
         void goHome();
         void goBack();
         void goForward();
@@ -97,6 +107,7 @@ namespace M1UI{
         void create_tei_work();
         void create_tei_text();
         void add_work_author();
+        void import_tei_text();
     signals:
         void emitHtml(const QString& p_html);
         void emitFocusedVertex(M1Store::Item_lv2* p_vertex);

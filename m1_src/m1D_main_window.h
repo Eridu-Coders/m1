@@ -12,6 +12,12 @@
 #include <QTabWidget>
 
 
+class QProgressBar;
+class QLabel;
+class QPlainTextEdit;
+
+namespace M1Store{ class Item_lv2; }
+
 namespace M1UI{
 
 class TreeDisplay;
@@ -34,12 +40,22 @@ private:
     M1UI::RollbackPanel* m_rollback_panel;
     QWidget* m_edit_widget = nullptr;   ///< current "Edit" tab widget (replaced on each emitEdit)
 
+    // TEI import from a folder's context menu (see importTeiFiles())
+    QWidget* m_import_footer = nullptr;             ///< footer of the left panel: label + progress bar (hidden when idle)
+    QLabel* m_import_label = nullptr;
+    QProgressBar* m_import_progress = nullptr;
+    QWidget* m_warnings_widget = nullptr;           ///< "Import warnings" tab (nullptr when not shown)
+    QPlainTextEdit* m_warnings_text = nullptr;
+    void addImportWarnings(const QStringList& p_warnings);
+    void acknowledgeWarnings();
+
     void closeEvent(QCloseEvent *event);
 public:
     MainWindow(QWidget *p_parent = nullptr);
     ~MainWindow();
 
     void purge();
+    void importTeiFiles(M1Store::Item_lv2* p_folder, const QStringList& p_files);
     // virtual void mouseMoveEvent(QMouseEvent *p_event);
 public slots:
     void htmlReceive(const QString& p_html);

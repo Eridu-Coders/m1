@@ -198,6 +198,7 @@ class Item_lv2 : public Item_lv1 {
         void unlinkEdge();
         void deleteEdge();
         Item_lv2* getRingOwner_lv2() const;
+        QString mergeFrom(Item_lv2* p_absorbed, const bool p_check_only = false);
         int repairRingOrigins(QStringList& p_report);
         static int repairAllRingOrigins(QStringList& p_report);
         bool isDead() const {return (flags() & M1Env::EDGE_DEAD) != 0;}

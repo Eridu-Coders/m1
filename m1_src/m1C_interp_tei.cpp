@@ -271,8 +271,11 @@ QString M1MidPlane::TEI_DivInterp::inTreeDisplayText(const M1Store::Item_lv2* p_
 QString M1MidPlane::TEI_DivInterp::baseText(){
     // a <div> with only a heading (e.g. just created from the tree display): TEI_Container::baseText() would
     // fall back on the heading again (centered) --> nothing after the bold heading
-    return QString("<div><p style=\"font-weight: bold\">%1</p>\n")
-               .arg(TEI_Container::get_heading()) +
+    // conversation questions: light blue bar on the left (same shape as the grey bar of the occurrence paragraphs)
+    const QString l_style = m_myself->getField(M1Env::TEI_TYPE_ATTR_SIID) == "question" ?
+                                QString(" style=\"border-left: 3px solid #9cf; padding-left: 0.8em;\"") : QString();
+    return QString("<div%1><p style=\"font-weight: bold\">%2</p>\n")
+               .arg(l_style, TEI_Container::get_heading()) +
            (descendants().empty() ? QString() : TEI_Container::baseText()) + "</div>\n";
 }
 
@@ -343,7 +346,8 @@ QString M1MidPlane::TEI_ChunkInterp::inTreeDisplayText(const M1Store::Item_lv2* 
     else if(m_chunk_tag == "q") l_ret = QString("<q> %1").arg(l_base_text);
     else if(m_chunk_tag == "cit" || m_chunk_tag == "bibl" || m_chunk_tag == "author" || m_chunk_tag == "publisher" ||
              m_chunk_tag == "date" || m_chunk_tag == "pubPlace" || m_chunk_tag == "citedRange" ||
-             m_chunk_tag == "biblScope" || m_chunk_tag == "ref")
+             m_chunk_tag == "biblScope" || m_chunk_tag == "ref" ||
+             m_chunk_tag == "foreign" || m_chunk_tag == "span" || m_chunk_tag == "formula" || m_chunk_tag == "code")
         l_ret = QString("<%1> %2").arg(m_chunk_tag).arg(l_base_text);
     else if(m_chunk_tag == "note") l_ret = QString("<note> %1").arg(l_base_text);
     else if(m_chunk_tag == "lg") l_ret = QString("<lg> %1").arg(l_base_text);
@@ -368,8 +372,8 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
             l_inner = baseText();
             cm_highlighted.insert(m_myself->item_id());
         }
-        // names: dark pink, terms: dark purple
-        const char* l_bg = m_chunk_tag == "name" ? "#a3195b" : m_chunk_tag == "term" ? "#4b1f7a" : "#335";
+        // names: dark pink, terms: dark purple; an <author> (bibliography) is the occurrence of a person --> as a <name>
+        const char* l_bg = (m_chunk_tag == "name" || m_chunk_tag == "author") ? "#a3195b" : m_chunk_tag == "term" ? "#4b1f7a" : "#335";
         return QString("<span style=\"color: white; background-color: %1;\">%2</span>").arg(l_bg).arg(l_inner);
     }
     if(m_chunk_tag == "Characters") return m_myself->text();
@@ -419,8 +423,18 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
         QString l_target = m_myself->getField(M1Env::TEI_TARGET_ATTR_SIID);
         return l_target.length() > 0 ? QString("<a href=\"%1\">%2</a>").arg(l_target.toHtmlEscaped()).arg(m_myself->text()) : m_myself->text();
     }
+    // <foreign>, <span>, <formula>, <code>: as <hi> if they have a @rend, otherwise their own default rendering
+    if(m_chunk_tag == "foreign" || m_chunk_tag == "span" || m_chunk_tag == "formula" || m_chunk_tag == "code"){
+        QString l_rend = m_myself->getField(M1Env::TEI_REND_ATTR_SIID);
+        if(l_rend.length() == 0){
+            if(m_chunk_tag == "foreign") return QString("<i>%1</i>").arg(TEI_Container::baseText());
+            if(m_chunk_tag == "formula") return QString("<span style=\"font-family: serif; font-style: italic;\">%1</span>").arg(TEI_Container::baseText());
+            if(m_chunk_tag == "code") return QString("<code>%1</code>").arg(TEI_Container::baseText());
+            return TEI_Container::baseText();
+        }
+    }
     // <hi>: italic unless @rend says otherwise ("normal" = no particular rendering)
-    if(m_chunk_tag == "hi"){
+    if(m_chunk_tag == "hi" || m_chunk_tag == "foreign" || m_chunk_tag == "span" || m_chunk_tag == "formula" || m_chunk_tag == "code"){
         QString l_rend = m_myself->getField(M1Env::TEI_REND_ATTR_SIID);
         if(l_rend == "normal") return TEI_Container::baseText();
         if(l_rend == "sup" || l_rend == "sub") return QString("<%1>%2</%1>").arg(l_rend).arg(TEI_Container::baseText());

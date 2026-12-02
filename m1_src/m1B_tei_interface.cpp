@@ -18,9 +18,12 @@ Q_LOGGING_CATEGORY(g_cat_tei, "tei_interface")
 // (see the Characters branch of loadTeiInternal()). Anything else (block elements, <note>, <l>, ...) leaves the
 // bracket(s) as a Characters chunk of their own
 static const QSet<QString> g_opener_taking_tags = {
-    "hi", "q", "name", "term", "title", "bibl",
+    "hi", "foreign", "span", "formula", "code", "q", "name", "term", "title", "bibl",
     "publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"
 };
+
+// inline elements imported like <hi> (see loadTeiInternal())
+static const QSet<QString> g_hi_like_tags = {"hi", "foreign", "span", "formula", "code"};
 
 void M1Store::TEIInterface::init(){}
 void M1Store::TEIInterface::loadTei1(const QString& p_file_path){
@@ -646,16 +649,26 @@ QString M1Store::TEIInterface::setNameTermKey(M1Store::Item_lv2* p_chunk, const 
  */
 void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_validate_only){
     qCDebug(g_cat_tei).noquote() << "loadTeiGeneric() loading file:" << p_file_path;
+    // state left by a previous import in the same session (possibly aborted, possibly rolled back: no stale Item pointers)
+    cm_warnings.clear();
+    cm_author_list.clear();
+    cm_cache_tei_ent.clear();
+    cm_tei_elements_stack = std::stack<TEIStackLevel>();
+    cm_last_created = nullptr;
+    cm_text_root = nullptr;
+    cm_work = nullptr;
     // read-only checks + header lists (<listPerson>, other lists --> lexicon categories). Throws if the file cannot be imported
     QString l_text_xml_id = preScan(p_file_path);
+    // quotation marks of the inline <quote>s (imported as <q>) to be stripped, by text run
+    const QHash<qint64, int> l_quote_mark_runs = quoteMarkRuns(p_file_path);
     QFile l_fin_tei(p_file_path);
     qCDebug(g_cat_tei) << "Exists: " << l_fin_tei.exists();
 
     // the xml stream parse
-    if (!l_fin_tei.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qWarning() << "Failed to open file for reading:" << l_fin_tei.errorString();
-        std::_Exit(0);
-    }
+    if (!l_fin_tei.open(QIODevice::ReadOnly | QIODevice::Text))
+        throw M1Env::M1Exception(QString("Failed to open file for reading: %1").arg(l_fin_tei.errorString()), 1042);
+    const qint64 l_file_size = std::max<qint64>(1, l_fin_tei.size());
+    int l_progress_counter = 0;
     QXmlStreamReader l_xml_reader(&l_fin_tei);
     cm_indent = "";
 
@@ -819,6 +832,8 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
     while (!l_xml_reader.atEnd()) {
         QXmlStreamReader::TokenType l_tt = l_xml_reader.readNext();
         QStringView l_tok_name = l_xml_reader.name();
+        if(cm_progress_callback && ++l_progress_counter % 500 == 0)
+            cm_progress_callback(double(l_fin_tei.pos()) / double(l_file_size));
 
         // @xml:id / @ref of the current start tag, whatever the tag. Captured here because some branches
         // below consume the element (readElementText()). Stored at the end of the loop body on the node created
@@ -860,6 +875,17 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             QString l_div_n = l_xml_reader.attributes().value("n").toString();
 
             cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::Div, create_div(l_type, l_div_n)));
+            // conversations: <div type="question"> / <div type="answer"> get a "Question:" / "Answer:" heading
+            // (same structure as a <head> from the source: <head> chunk owning a Characters chunk)
+            if(l_type == "question" || l_type == "answer"){
+                // the @xml:id / @ref of the <div> start tag go to the <div>, not to its generated heading (see the end of the loop)
+                M1Store::Item_lv2* l_div_node = cm_last_created;
+                cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkHeading,
+                                                         create_chunk(QString("Heading %1").arg(l_heading_number++), "head", "")));
+                create_chunk(l_type == "question" ? "Question:" : "Answer:", "Characters");
+                cm_tei_elements_stack.pop();
+                cm_last_created = l_div_node;
+            }
 
             qCDebug(g_cat_tei).noquote() << cm_indent << QString("<div type=%1 n=%2> start").arg(l_type).arg(l_div_n);
             cm_indent += QString(" ").repeated(l_indent_count);
@@ -870,12 +896,32 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
 
             cm_indent.chop(l_indent_count);
         }
-        // <quote>
-        else if(!l_in_table && l_tt == QXmlStreamReader::StartElement && l_tok_name == "quote"){
+        // <quote> in a <cit>, or in block position (directly in a <div> or the <body>): paragraph-level quote
+        else if(!l_in_table && l_tt == QXmlStreamReader::StartElement && l_tok_name == "quote" &&
+                (cm_tei_elements_stack.empty() || cm_tei_elements_stack.top().type() == TEIEntityType::Div ||
+                 cm_tei_elements_stack.top().type() == TEIEntityType::ChunkCit)){
             cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::Paragraph, create_paragraph_quote(true)));
 
             qCDebug(g_cat_tei).noquote() << cm_indent << "<quote> start";
             cm_indent += QString(" ").repeated(l_indent_count);
+        }
+        // inline <quote> (in a <p>, <item>, <cell>, <hi>, ...): imported as a <q> (quotation marks stripped, see quoteMarkRuns())
+        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "quote"){
+            QString l_type = l_xml_reader.attributes().value("type").toString();
+            QString l_rend = l_xml_reader.attributes().value("rend").toString();
+            QString l_lang = l_xml_reader.attributes().value("xml:lang").toString();
+
+            cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkQ, create_chunk("[q]", "q", l_type, "", "", l_rend, "", l_lang)));
+            qCDebug(g_cat_tei).noquote() << cm_indent << QString("<quote> as <q> type=%1 rend=%2 xml:lang=%3 start").arg(l_type).arg(l_rend).arg(l_lang);
+            cm_indent += QString(" ").repeated(l_indent_count);
+        }
+        else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "quote" &&
+                !cm_tei_elements_stack.empty() && cm_tei_elements_stack.top().type() == TEIEntityType::ChunkQ){
+            QString l_joined_text = cm_tei_elements_stack.top().joinedText();
+            cm_tei_elements_stack.top().item()->setText_lv1(QString("[q] %1").arg(l_joined_text));
+            cm_tei_elements_stack.pop();
+            if(!cm_tei_elements_stack.empty()) cm_tei_elements_stack.top().appendText(l_joined_text);
+            cm_indent.chop(l_indent_count);
         }
         // <p>
         else if(!l_in_table && l_tt == QXmlStreamReader::StartElement && l_tok_name == "p"){
@@ -989,14 +1035,18 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             l_note_place = "";
             l_note_n = "";
         }
-        else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "hi"){
+        // <hi> and the other highlighting-like inline elements (<foreign>, <span>, <formula>, <code>): same chunk structure,
+        // the tag (TEI_TAG_NAME field) drives the rendering
+        else if(l_tt == QXmlStreamReader::StartElement && g_hi_like_tags.contains(l_tok_name.toString())){
+            QString l_tag = l_tok_name.toString();
             l_hi_type = l_xml_reader.attributes().value("type").toString();
             l_hi_rend = l_xml_reader.attributes().value("rend").toString();
             QString l_hi_lang = l_xml_reader.attributes().value("xml:lang").toString();
-            cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkHi, create_chunk(QString("Hi %1").arg(l_hi_number++), "hi", l_hi_type, "", "", l_hi_rend, "", l_hi_lang)));
+            QString l_label = QString("%1%2 %3").arg(l_tag.left(1).toUpper()).arg(l_tag.mid(1)).arg(l_hi_number++);
+            cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkHi, create_chunk(l_label, l_tag, l_hi_type, "", "", l_hi_rend, "", l_hi_lang)));
             cm_indent += QString(" ").repeated(l_indent_count);
         }
-        else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "hi"){
+        else if(l_tt == QXmlStreamReader::EndElement && g_hi_like_tags.contains(l_tok_name.toString())){
             qCDebug(g_cat_tei).noquote() << cm_indent + QString(" ").repeated(l_indent_count) << QString("<hi type=%1 rend=%2> ... </hi>").arg(l_hi_type).arg(l_hi_rend);
             l_hi_type = "";
             l_hi_rend = "";
@@ -1110,13 +1160,17 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             if(l_level.length() > 0) l_chunk->setFieldEdge(l_level, M1Env::TEI_LEVEL_ATTR_SIID);
             // key of <name> and <term> (not <title>) --> occurrence of its lexicon entry
             M1Store::Item_lv2* l_lex_entry = nullptr;
+            bool l_generate_key = false;
             if(l_tag != "title"){
                 QString l_key = setNameTermKey(l_chunk,
                                                l_xml_reader.attributes().value("xml:id").toString(),
                                                l_xml_reader.attributes().value("ref").toString());
-                l_lex_entry = lexiconOccurrence(l_chunk, l_key, l_lang);
+                // <term> without key: key generated from its text when it closes
+                if(l_key.isEmpty() && l_tag == "term") l_generate_key = true;
+                else l_lex_entry = lexiconOccurrence(l_chunk, l_key, l_lang);
             }
             cm_tei_elements_stack.push(TEIStackLevel(l_entity_type, l_chunk));
+            if(l_generate_key) cm_tei_elements_stack.top().setGenerateKey(l_lang);
             // label of the entry completed when the element closes (its text is only known then)
             cm_tei_elements_stack.top().setLexEntry(l_lex_entry);
             qCDebug(g_cat_tei).noquote() << cm_indent << QString("<%1 type=%2 n=%3 xml:lang=%4> start").arg(l_tag).arg(l_type).arg(l_attr_n).arg(l_lang);
@@ -1126,6 +1180,16 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
             QString l_tag = l_tok_name.toString();
             QString l_joined_text = cm_tei_elements_stack.top().joinedText();
             cm_tei_elements_stack.top().item()->setText_lv1(QString("[%1] %2").arg(l_tag).arg(l_joined_text));
+            // <term> without key: key from its text, entry in the "terms" folder of the work (shared by all the
+            // occurrences of the same text in the work)
+            if(cm_tei_elements_stack.top().generateKey()){
+                QString l_key = generatedTermKey(l_joined_text);
+                if(l_key.length() > 0){
+                    cm_tei_elements_stack.top().item()->setFieldEdge(l_key, M1Env::TEI_NAME_TERM_KEY_SIID);
+                    cm_tei_elements_stack.top().setLexEntry(
+                        lexiconOccurrence(cm_tei_elements_stack.top().item(), l_key, cm_tei_elements_stack.top().generateKeyLang(), "term"));
+                }
+            }
             if(cm_tei_elements_stack.top().lexEntry() != nullptr) updateLexiconLabel(cm_tei_elements_stack.top().lexEntry(), l_joined_text);
             cm_tei_elements_stack.pop();
             // the text of this element is also part of the text of its parent (e.g. <name> inside <title>)
@@ -1137,6 +1201,17 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
         // Independent Character sequences (as sub-chunks)
         else if(l_tt == QXmlStreamReader::Characters){
             QString l_text_raw = l_xml_reader.text().toString();
+
+            // quotation marks of an inline <quote> (imported as <q>, which adds them when rendered)
+            const int l_strip = l_quote_mark_runs.value(l_xml_reader.characterOffset(), 0);
+            if(l_strip & 1){
+                const qsizetype l_pos = l_text_raw.indexOf(QRegularExpression("\\S"));
+                if(l_pos >= 0) l_text_raw.remove(l_pos, 1);
+            }
+            if(l_strip & 2){
+                const qsizetype l_pos = l_text_raw.lastIndexOf(QRegularExpression("\\S"));
+                if(l_pos >= 0) l_text_raw.remove(l_pos, 1);
+            }
 
             // full text (glued punctuation included) for the label of an enclosing <name>/<term>/<title>
             if(!cm_tei_elements_stack.empty()) cm_tei_elements_stack.top().appendText(l_text_raw.trimmed());

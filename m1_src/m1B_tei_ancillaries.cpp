@@ -1,4 +1,5 @@
 #include <QXmlStreamReader>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 
@@ -42,6 +43,8 @@ M1Store::Item_lv2* M1Store::TEIInterface::cm_work = nullptr;
 QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_folders;
 QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_entries;
 bool M1Store::TEIInterface::cm_lexicon_only = false;
+QStringList M1Store::TEIInterface::cm_warnings;
+std::function<void(double)> M1Store::TEIInterface::cm_progress_callback;
 
 M1Store::Item_lv2* M1Store::TEIInterface::create_list(const QString& p_list_type){
     M1Store::Item_lv2* l_new_list = M1Store::Item_lv2::getNew(
@@ -1098,6 +1101,86 @@ QString M1Store::TEIInterface::nameTermKey(const QString& p_xml_id, const QStrin
 }
 
 /**
+ * @brief key of a <term> without @xml:id / @ref, made from its text: each word capitalized (first letter), words joined
+ * by '_', any character other than a letter, a combining mark, a digit, '-' or '.' replaced by '_' (runs of '_' collapsed,
+ * none at either end). "_" prepended if the result does not begin with a letter (XML name rule)
+ * @param p_text text of the <term> (whitespace-normalized here)
+ * @return the key ("" if the text holds no usable character)
+ */
+QString M1Store::TEIInterface::generatedTermKey(const QString& p_text){
+    QStringList l_words = p_text.simplified().split(' ', Qt::SkipEmptyParts);
+    for(QString& l_word : l_words) l_word[0] = l_word[0].toUpper();
+    QString l_key;
+    for(const QChar l_c : l_words.join('_'))
+        l_key += (l_c.isLetterOrNumber() || l_c.isMark() || l_c == '-' || l_c == '.') ? l_c : QChar('_');
+    static const QRegularExpression ls_underscores("_+");
+    l_key.replace(ls_underscores, "_");
+    while(l_key.startsWith('_')) l_key.remove(0, 1);
+    while(l_key.endsWith('_')) l_key.chop(1);
+    if(l_key.length() > 0 && !l_key.at(0).isLetter()) l_key.prepend('_');
+    return l_key;
+}
+
+/**
+ * @brief Pre-pass of loadTeiInternal(): quotation marks to strip from the inline <quote> elements (imported as <q>, whose
+ * rendering adds the marks)
+ *
+ * A <quote> is inline unless its parent is a <cit>, a <div> or the <body> (those stay paragraph-level quotes). The marks
+ * are stripped only if the text of the quote (sub-elements included, whitespace trimmed) both begins with an opening mark
+ * (" “ ” « „) and ends with a closing one (" ” “ »). They are located by the character offset of the text runs (Characters
+ * tokens) holding them, which is the same in loadTeiInternal()'s own reading of the file
+ *
+ * @param p_file_path the TEI file
+ * @return character offset of a Characters token --> 1: strip its leading mark, 2: its trailing mark, 3: both
+ */
+QHash<qint64, int> M1Store::TEIInterface::quoteMarkRuns(const QString& p_file_path){
+    static const QString ls_openers = QStringLiteral("\"“”«„");
+    static const QString ls_closers = QStringLiteral("\"”“»");
+    QHash<qint64, int> l_ret;
+    QFile l_file(p_file_path);
+    if(!l_file.open(QIODevice::ReadOnly | QIODevice::Text)) return l_ret;
+    QXmlStreamReader l_reader(&l_file);
+
+    // open elements (names) + for each open inline <quote>: its depth, text, first/last non-blank run offsets
+    QStringList l_elements;
+    struct OpenQuote{ int m_depth; QString m_text; qint64 m_first = -1; qint64 m_last = -1; };
+    QList<OpenQuote> l_quotes;
+    while(!l_reader.atEnd()){
+        QXmlStreamReader::TokenType l_tt = l_reader.readNext();
+        if(l_tt == QXmlStreamReader::StartElement){
+            const QString l_name = l_reader.name().toString();
+            const QString l_parent = l_elements.isEmpty() ? QString() : l_elements.last();
+            l_elements.append(l_name);
+            if(l_name == "quote" && l_parent != "cit" && l_parent != "div" && l_parent != "body")
+                l_quotes.append(OpenQuote{int(l_elements.size())});
+        }
+        else if(l_tt == QXmlStreamReader::EndElement){
+            if(!l_quotes.isEmpty() && l_quotes.last().m_depth == l_elements.size()){
+                const OpenQuote l_q = l_quotes.takeLast();
+                const QString l_text = l_q.m_text.trimmed();
+                if(l_text.length() >= 2 && ls_openers.contains(l_text.front()) && ls_closers.contains(l_text.back())){
+                    l_ret[l_q.m_first] |= 1;
+                    l_ret[l_q.m_last] |= 2;
+                }
+            }
+            if(!l_elements.isEmpty()) l_elements.removeLast();
+        }
+        else if(l_tt == QXmlStreamReader::Characters && !l_quotes.isEmpty()){
+            const QString l_run = l_reader.text().toString();
+            // the run belongs to every open inline quote (nested ones included)
+            for(OpenQuote& l_q : l_quotes){
+                l_q.m_text += l_run;
+                if(l_run.trimmed().length() > 0){
+                    if(l_q.m_first < 0) l_q.m_first = l_reader.characterOffset();
+                    l_q.m_last = l_reader.characterOffset();
+                }
+            }
+        }
+    }
+    return l_ret;
+}
+
+/**
  * @brief Read a header list (reader positioned on its start tag) and record the category of the keys it defines in cm_header_category
  *
  * Entries are the children of the list (<place>, <org>, <event>, <object>, <bibl>) carrying the @xml:id, or, for <list>, the
@@ -1320,6 +1403,7 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
             l_warnings.append(QString("line %1: <entry xml:id=\"%2\"> has no lexicon entry in the work: senses skipped").arg(l_line).arg(l_key));
 
     for(const QString& l_warning : l_warnings) printf("WARNING: %s\n", l_warning.toUtf8().constData());
+    cm_warnings.append(l_warnings);
     for(const QString& l_error : l_errors) printf("ERROR: %s\n", l_error.toUtf8().constData());
     fflush(stdout);
     if(l_errors.size() > 0)
@@ -1426,12 +1510,15 @@ bool M1Store::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
  * @param p_chunk the <name>, <term> or <author> chunk
  * @param p_key its key ("" --> nothing done)
  * @param p_lang its @xml:lang ("" if none)
+ * @param p_default_category category of the key if the header does not define one (generated <term> keys: "term")
  * @return the entry, or nullptr if none (no key, or <author> with no <listPerson> data, see preScan())
  */
-M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang){
+M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
+                                                            const QString& p_default_category){
     if(p_key.length() == 0 || cm_work == nullptr) return nullptr;
 
     QString l_category = cm_header_category.value(p_key);
+    if(l_category.isEmpty()) l_category = p_default_category;
     bool l_has_person_data = cm_list_person.contains(p_key) && l_category != "deity";
 
     M1Store::Item_lv2* l_entry = cm_lex_entries.value(p_key, nullptr);

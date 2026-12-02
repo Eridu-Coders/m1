@@ -19,6 +19,9 @@
 #include <QPushButton>
 #include <QCheckBox>
 #include <QListWidget>
+#include <QFileDialog>
+#include <QCollator>
+#include <QFileInfo>
 
 Q_LOGGING_CATEGORY(g_cat_tree_display, "tree_display")
 
@@ -1051,3 +1054,28 @@ void M1UI::TreeDisplay::addTestWidgets(){
 
 
 */
+
+/**
+ * @brief M1UI::TreeDisplay::import_tei_text - context menu "Import TEI XML Text" on a folder: selection of one or more
+ * TEI files, then import (see MainWindow::importTeiFiles())
+ */
+void M1UI::TreeDisplay::import_tei_text(){
+    if(m_target_for_menu_actions == nullptr) return;
+    M1Store::Item_lv2* l_folder = m_target_for_menu_actions->myself();
+    if(l_folder == nullptr || !l_folder->isFullVertex() || !l_folder->isOfType(M1Env::FOLDER_SIID)) return;
+
+    // directory of the previous selection (this session)
+    static QString ls_last_dir;
+    const QStringList l_files = QFileDialog::getOpenFileNames(this, "Import TEI XML Text", ls_last_dir,
+                                                              "TEI XML files (*.xml);;All files (*)");
+    if(l_files.isEmpty()) return;
+    // import order = order of the texts under their work --> natural sort of the names (ch2 before ch10)
+    QStringList l_sorted = l_files;
+    QCollator l_collator;
+    l_collator.setNumericMode(true);
+    std::sort(l_sorted.begin(), l_sorted.end(), [&l_collator](const QString& a, const QString& b){
+        return l_collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
+    });
+    ls_last_dir = QFileInfo(l_files.first()).absolutePath();
+    m_main_window->importTeiFiles(l_folder, l_sorted);
+}

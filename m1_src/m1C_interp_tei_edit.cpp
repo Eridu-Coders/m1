@@ -1435,6 +1435,10 @@ private:
             {"title",      QColor(0, 150, 0)},
             {"q",          QColor(230, 120, 0)},
             {"hi",         QColor(0, 90, 220)},
+            {"foreign",    QColor(210, 160, 0)},
+            {"span",       QColor(150, 150, 150)},
+            {"formula",    QColor(0, 190, 220)},
+            {"code",       QColor(60, 60, 60)},
             {"ref",        QColor(0, 160, 160)},
             {"bibl",       QColor(140, 80, 20)},
             {"author",     QColor(200, 0, 200)},
@@ -1737,7 +1741,19 @@ void M1MidPlane::TEI_ChunkInterp::buildTextDoc(TEI_DocBuilder& p_builder){
             else if(l_rend == "bold") l_cf.setFontWeight(QFont::Bold);
             else if(l_rend == "underline") l_cf.setFontUnderline(true);
         }
-        else if(m_chunk_tag == "hi"){
+        // <foreign>, <span>, <formula>, <code> without @rend: their own default rendering
+        else if(l_rend.isEmpty() && m_chunk_tag == "foreign") l_cf.setFontItalic(true);
+        else if(l_rend.isEmpty() && m_chunk_tag == "span") {}
+        else if(l_rend.isEmpty() && m_chunk_tag == "formula"){
+            l_cf.setFontItalic(true);
+            l_cf.setFontFamilies(QStringList{"serif"});
+        }
+        else if(l_rend.isEmpty() && m_chunk_tag == "code"){
+            l_cf.setFontFamilies(QStringList{"monospace"});
+            l_cf.setFontFixedPitch(true);
+        }
+        // <hi> (and the above with a @rend): italic unless @rend says otherwise
+        else if(m_chunk_tag == "hi" || m_chunk_tag == "foreign" || m_chunk_tag == "span" || m_chunk_tag == "formula" || m_chunk_tag == "code"){
             if(l_rend == "normal") {}
             else if(l_rend == "bold") l_cf.setFontWeight(QFont::Bold);
             else if(l_rend == "underline") l_cf.setFontUnderline(true);

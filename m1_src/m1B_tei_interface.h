@@ -2,10 +2,12 @@
 #define M1B_TEI_INTERFACE_H
 
 #include <stack>
+#include <functional>
 
 #include <QString>
 #include <QXmlStreamReader>
 #include <QSet>
+#include <QHash>
 
 #include "m1B_lv2_item.h"
 
@@ -137,7 +139,13 @@ private:
     QString m_pending_opener;
     // lexicon entry (LEXEY) of a <name>/<term> element (nullptr if none): its label may need the joined text on closing
     M1Store::Item_lv2* m_lex_entry = nullptr;
+    // <term> without key: its key is generated from its text on closing (see generatedTermKey()), with this @xml:lang
+    bool m_generate_key = false;
+    QString m_generate_key_lang;
 public:
+    bool generateKey() const {return m_generate_key;}
+    const QString& generateKeyLang() const {return m_generate_key_lang;}
+    void setGenerateKey(const QString& p_lang){m_generate_key = true; m_generate_key_lang = p_lang;}
     M1Store::Item_lv2* lexEntry() const {return m_lex_entry;}
     void setLexEntry(M1Store::Item_lv2* p_entry){m_lex_entry = p_entry;}
     const QString& pendingOpener() const {return m_pending_opener;}
@@ -232,7 +240,10 @@ private:
     static QString preScan(const QString& p_file_path);
     static void loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders);
     static bool isPersonEntry(const M1Store::Item_lv2* p_entry);
-    static M1Store::Item_lv2* lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang);
+    static M1Store::Item_lv2* lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
+                                                const QString& p_default_category = QString());
+    static QString generatedTermKey(const QString& p_text);
+    static QHash<qint64, int> quoteMarkRuns(const QString& p_file_path);
     static void updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text);
     static const QString& lexiconRootLabel();
     static void loadLexiconDiv(QXmlStreamReader& p_reader, const QString& p_source_xml_id);
@@ -298,10 +309,20 @@ private:
     static M1Store::Item_lv2* create_item();
 
     static QString format_tt_token(const QXmlStreamReader& p_xml_reader);
+    /// non-blocking problems found by the last loadTeiGeneric() (see warnings())
+    static QStringList cm_warnings;
+    /// optional progress report of loadTeiGeneric(): fraction [0, 1] of the current file already read
+    static std::function<void(double)> cm_progress_callback;
 public:
     static void init();
     static void loadTei1(const QString& p_file_path);
     static void loadTeiGeneric(const QString& p_file_path);
+    /// warnings of the last loadTeiGeneric() call (also printed on stdout)
+    static const QStringList& warnings(){return cm_warnings;}
+    /// work of the last loadTeiGeneric() call (nullptr if none)
+    static M1Store::Item_lv2* lastWork(){return cm_work;}
+    /// progress report during loadTeiGeneric() (empty function --> none)
+    static void setProgressCallback(std::function<void(double)> p_callback){cm_progress_callback = p_callback;}
     /// creates the lexicon folders of a work (grouping "Lexicon" FOLDR + one LEXFL per category), as the TEI importer does
     static void createLexiconFolders(M1Store::Item_lv2* p_work){loadLexicon(p_work, true);}
 

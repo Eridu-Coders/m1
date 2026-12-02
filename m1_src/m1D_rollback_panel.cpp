@@ -5,6 +5,7 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QLabel>
+#include <QMessageBox>
 #include <QDateTime>
 #include <QLoggingCategory>
 
@@ -22,6 +23,10 @@ M1UI::RollbackPanel::RollbackPanel(QWidget* p_parent) : QWidget(p_parent){
     QVBoxLayout* l_layout = new QVBoxLayout(this);
 
     QHBoxLayout* l_bar = new QHBoxLayout();
+    // the list is only rebuilt on demand (rebuilding it after each commit made every tree open/close slow)
+    QPushButton* l_refresh_btn = new QPushButton("Refresh", this);
+    l_refresh_btn->setToolTip("Reload the list of the transactions of this session");
+    l_bar->addWidget(l_refresh_btn);
     m_show_open_close = new QCheckBox("open/close", this);
     m_show_open_close->setChecked(false);
     m_show_open_close->setToolTip("Show the tree open/close transactions");
@@ -45,14 +50,25 @@ M1UI::RollbackPanel::RollbackPanel(QWidget* p_parent) : QWidget(p_parent){
     l_layout->addWidget(m_tree);
 
     connect(m_tree, &QTreeWidget::itemChanged, this, &RollbackPanel::itemChanged);
-    connect(m_tree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* p_item){m_expanded.insert(p_item->data(0, ROLE_SEQ).toULongLong());});
+    connect(m_tree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* p_item){
+        fillDetails(p_item);
+        m_expanded.insert(p_item->data(0, ROLE_SEQ).toULongLong());
+    });
     connect(m_tree, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem* p_item){m_expanded.remove(p_item->data(0, ROLE_SEQ).toULongLong());});
     connect(m_show_open_close, &QCheckBox::toggled, this, &RollbackPanel::rebuild);
+    connect(l_refresh_btn, &QPushButton::clicked, this, &RollbackPanel::rebuild);
     connect(m_rollback_btn, &QPushButton::clicked, this, [this](){
-        if(m_select_from >= 0) emit rollbackRequested(m_count - m_select_from);
+        if(m_select_from < 0) return;
+        // the rollback undoes the N most recent transactions: the list must show exactly the current log, otherwise
+        // transactions committed since the last refresh would be undone instead of the selected ones
+        const int l_count = M1Store::Archive::transactionCount();
+        if(l_count != m_count || (l_count > 0 && M1Store::Archive::transactionSeq(l_count - 1) != m_last_seq)){
+            rebuild();
+            QMessageBox::information(this, "Rollback", "The list was out of date and has been refreshed.\nPlease check the selection again.");
+            return;
+        }
+        emit rollbackRequested(m_count - m_select_from);
     });
-    // queued: the notification comes from within commit() / rollback()
-    connect(M1Store::Archive::notifier(), &M1Store::ArchiveNotifier::logChanged, this, &RollbackPanel::rebuild, Qt::QueuedConnection);
 
     rebuild();
 }
@@ -77,8 +93,11 @@ void M1UI::RollbackPanel::rebuild(){
         if(!l_present.contains(l_it.key())) l_it = m_cache.erase(l_it); else ++l_it;
 
     m_updating = true;
+    m_tree->setUpdatesEnabled(false);
     m_tree->clear();
     const bool l_show_oc = m_show_open_close->isChecked();
+    QList<QTreeWidgetItem*> l_items;
+    QList<QTreeWidgetItem*> l_to_expand;
     for(int i = l_count - 1; i >= 0; i--){
         const quint64 l_seq = M1Store::Archive::transactionSeq(i);
         if(!m_cache.contains(l_seq)) m_cache.insert(l_seq, M1Store::Archive::describeTransaction(i));
@@ -94,20 +113,43 @@ void M1UI::RollbackPanel::rebuild(){
         l_item->setData(0, ROLE_OPEN_CLOSE, l_desc.m_open_close);
         l_item->setFlags((l_item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsAutoTristate);
         l_item->setCheckState(0, Qt::Unchecked);
-        for(const QString& l_line : l_desc.m_details){
-            QTreeWidgetItem* l_child = new QTreeWidgetItem(l_item);
-            l_child->setText(0, l_line);
-            l_child->setToolTip(0, l_line);
-            l_child->setData(0, ROLE_SEQ, l_seq);
-            l_child->setFirstColumnSpanned(true);
-        }
-        m_tree->addTopLevelItem(l_item);
-        for(int k = 0; k < l_item->childCount(); k++) l_item->child(k)->setFirstColumnSpanned(true);
+        // details (one line per item touched: tens of thousands for an import) are only created when the transaction is
+        // expanded (see fillDetails()); until then, the expand arrow is shown without children
+        if(!l_desc.m_details.isEmpty()) l_item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
         l_item->setHidden(l_desc.m_open_close && !l_show_oc);
-        if(m_expanded.contains(l_seq)) l_item->setExpanded(true);
+        l_items.append(l_item);
+        if(m_expanded.contains(l_seq)) l_to_expand.append(l_item);
     }
+    m_tree->addTopLevelItems(l_items);
+    for(QTreeWidgetItem* l_item : std::as_const(l_to_expand)){
+        fillDetails(l_item);
+        l_item->setExpanded(true);
+    }
+    m_tree->setUpdatesEnabled(true);
     m_updating = false;
     applySelection();
+}
+
+/**
+ * @brief creates the detail lines of a transaction item (top-level), if not done yet
+ */
+void M1UI::RollbackPanel::fillDetails(QTreeWidgetItem* p_item){
+    if(p_item->parent() != nullptr || p_item->childCount() > 0) return;
+    const quint64 l_seq = p_item->data(0, ROLE_SEQ).toULongLong();
+    if(!m_cache.contains(l_seq)) return;
+    const bool l_updating = m_updating;
+    m_updating = true;
+    QList<QTreeWidgetItem*> l_children;
+    for(const QString& l_line : m_cache[l_seq].m_details){
+        QTreeWidgetItem* l_child = new QTreeWidgetItem();
+        l_child->setText(0, l_line);
+        l_child->setToolTip(0, l_line);
+        l_child->setData(0, ROLE_SEQ, l_seq);
+        l_children.append(l_child);
+    }
+    p_item->addChildren(l_children);
+    for(QTreeWidgetItem* l_child : std::as_const(l_children)) l_child->setFirstColumnSpanned(true);
+    m_updating = l_updating;
 }
 
 /**

@@ -20,6 +20,8 @@ namespace M1UI{
  * with date-time, label, summary and (expandable) details. Ticking a transaction selects it and all newer ones
  * (only a suffix of the log can be undone); the Rollback button undoes the selected transactions.
  *
+ * The list is only rebuilt by its Refresh button (and after a rollback), not after each commit.
+ *
  * Open/close edge transactions are hidden unless the "open/close" box is ticked; hidden transactions inside the selected
  * range are rolled back as well (and counted in the selection label).
  */
@@ -39,6 +41,7 @@ private:
     bool m_updating = false;    ///< re-entrance guard (programmatic check state changes)
 
     void applySelection();
+    void fillDetails(QTreeWidgetItem* p_item);
 public:
     explicit RollbackPanel(QWidget* p_parent = nullptr);
 public slots:

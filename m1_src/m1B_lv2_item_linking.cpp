@@ -3,6 +3,8 @@
 #include "m1B_store.h"
 #include "m1B_graph_init.h"
 
+#include <QSet>
+
 /******************************************/
 /** \defgroup LITO linking items with edges
  *  \ingroup LV2
@@ -712,4 +714,179 @@ int M1Store::Item_lv2::repairAllRingOrigins(QStringList& p_report){
         l_count += l_item->repairRingOrigins(p_report);
     }
     return l_count;
+}
+
+/**
+ * @brief [file-local] copy into p_to's free m_type slots the slot types of p_from it does not have yet (no ISA edge creation)
+ */
+static void copyMissingSlotTypes(const M1Store::Item_lv2* p_from, M1Store::Item_lv2* p_to){
+    if((p_from->flags() & M1Env::TYPE_IS_ITEM_ID) || (p_to->flags() & M1Env::TYPE_IS_ITEM_ID)) return;
+    for(unsigned int l_i = 0; l_i < 4; l_i++){
+        const M1Env::SpecialItemID l_si_id = p_from->getType_si_id(l_i);
+        if(l_si_id == M1Env::G_VOID_SI_ID || p_to->isOfType_member(l_si_id)) continue;
+        for(unsigned int l_j = 0; l_j < 4; l_j++)
+            if(p_to->getType_si_id(l_j) == M1Env::G_VOID_SI_ID){
+                p_to->setType_member_si_id(l_j, l_si_id);
+                break;
+            }
+    }
+}
+
+/**
+ * @brief Merge p_absorbed into this vertex (Drag & Drop "Merge" mode)
+ *
+ * - label: this label + " " + absorbed label
+ * - m_type slot types: union (deduplicated); if more than 4 distinct ones, nothing is done and an error message is returned
+ * - edges (both rings, AUTO excepted, dead ones ignored): each live edge of p_absorbed is re-created from this vertex
+ *   (same type(s), same open/closed state) and the original is deleted (EDGE_DEAD, or unlinkEdge() for field simple edges)
+ *   - an edge whose reciprocal exists is re-created from the far end, below the old reciprocal, so that its position
+ *     in the far end's ring (e.g. order of the children of a common parent) is preserved
+ *   - on this vertex's side, edges that were above the AUTO edge of p_absorbed go above this one's AUTO edge, the others
+ *     at the bottom (same order); special edges at the bottom of the special ring
+ *   - edges between the two vertices are deleted; edges duplicating an existing one of this vertex (same type, same target,
+ *     or same field type and content) are deleted without being re-created (e.g. ISA to a type both already have)
+ *
+ * p_absorbed is left with its AUTO edge only (its label and types are not modified). Edges without reciprocal leading
+ * to p_absorbed from elsewhere cannot be found and are not redirected.
+ *
+ * Must be called within an M1Store::Transaction
+ *
+ * @param p_absorbed the vertex merged into this one
+ * @param p_check_only true --> only the checks are performed (no transaction needed)
+ * @return empty string on success, error message otherwise (in which case nothing was modified)
+ */
+QString M1Store::Item_lv2::mergeFrom(Item_lv2* p_absorbed, const bool p_check_only){
+    M1_FUNC_ENTRY(g_cat_lv2_members, QString("Merge %1 into %2").arg(p_absorbed->dbgShort()).arg(this->dbgShort()))
+
+    // ------------------------------------------ checks (nothing modified) -------------------------------------------
+    auto l_fail = [](const QString& p_msg){ M1_FUNC_EXIT return p_msg; };
+    if(p_absorbed == nullptr || p_absorbed == this || p_absorbed->item_id() == this->item_id())
+        return l_fail("A vertex cannot be merged with itself.");
+    if(!this->isFullVertex() || !p_absorbed->isFullVertex())
+        return l_fail("Only full vertices can be merged.");
+    if((this->flags() & M1Env::IS_SPECIAL) || (p_absorbed->flags() & M1Env::IS_SPECIAL))
+        return l_fail("Special vertices (types, Home, ...) cannot be merged.");
+    if((this->flags() & M1Env::TYPE_IS_ITEM_ID) || (p_absorbed->flags() & M1Env::TYPE_IS_ITEM_ID))
+        return l_fail("Vertices with an ItemID type cannot be merged.");
+
+    // union of the m_type slot types
+    QList<SpecialItemID> l_types;
+    for(const Item_lv2* l_v : {static_cast<const Item_lv2*>(this), static_cast<const Item_lv2*>(p_absorbed)})
+        for(unsigned int l_i = 0; l_i < 4; l_i++){
+            const SpecialItemID l_si_id = l_v->getType_si_id(l_i);
+            if(l_si_id != G_VOID_SI_ID && !l_types.contains(l_si_id)) l_types.append(l_si_id);
+        }
+    if(l_types.size() > 4){
+        QStringList l_mnemonics;
+        for(SpecialItemID l_si_id : l_types) l_mnemonics.append(StorageStatic::getSpecialItemPointer(l_si_id)->mnemonic());
+        return l_fail(QString("Not enough room for the types of the merged vertex: %1 distinct types (%2), 4 at most.")
+                          .arg(l_types.size()).arg(l_mnemonics.join(", ")));
+    }
+
+    // live edges of p_absorbed: ordinary ring (with their position relative to the AUTO edge), then special ring
+    struct EdgeToMove{ Item_lv2* m_edge; bool m_above_auto; bool m_special; };
+    QList<EdgeToMove> l_edges;
+    {
+        bool l_above_auto = true;
+        for(const bool l_special : {false, true}){
+            const ItemID l_first_id = l_special ? p_absorbed->firstEdgeSpecial_item_id() : p_absorbed->firstEdge_item_id();
+            if(l_first_id == G_VOID_ITEM_ID) continue;
+            Item_lv2* l_edge = getExisting(l_first_id);
+            int l_guard = 0;
+            do {
+                if(l_edge->isFullEdge() && ((l_edge->flags() & M1Env::IS_AUTO) || l_edge->isOfType_member(M1Env::AUTO_SIID)))
+                    l_above_auto = false;
+                else if(!l_edge->isDead()){
+                    if((l_edge->flags() & M1Env::TYPE_IS_ITEM_ID) || l_edge->getType_si_id(0) == G_VOID_SI_ID)
+                        return l_fail(QString("Edge without a special type: %1").arg(l_edge->dbgShort()));
+                    l_edges.append({l_edge, !l_special && l_above_auto, l_special});
+                }
+                l_edge = l_edge->get_next_lv2();
+            } while(l_edge->item_id() != l_first_id && ++l_guard < 1000000);
+        }
+    }
+
+    // existing live edges of this vertex (for deduplication): full --> (type, target), simple --> (type, content)
+    QSet<QPair<SpecialItemID, ItemID>> l_existing_full;
+    QSet<QPair<SpecialItemID, QString>> l_existing_fields;
+    for(ItemID l_first_id : {this->firstEdge_item_id(), this->firstEdgeSpecial_item_id()}){
+        if(l_first_id == G_VOID_ITEM_ID) continue;
+        Item_lv2* l_edge = getExisting(l_first_id);
+        int l_guard = 0;
+        do {
+            if(!l_edge->isDead()){
+                if(l_edge->isFullEdge()) l_existing_full.insert({l_edge->getType_si_id(0), l_edge->target_item_id()});
+                else if(l_edge->isSimpleEdge()) l_existing_fields.insert({l_edge->getType_si_id(0), QString(l_edge->text())});
+            }
+            l_edge = l_edge->get_next_lv2();
+        } while(l_edge->item_id() != l_first_id && ++l_guard < 1000000);
+    }
+
+    if(p_check_only){
+        M1_FUNC_EXIT
+        return QString();
+    }
+
+    // ------------------------------------------ modifications ------------------------------------------------------
+    // label
+    const QString l_absorbed_label = QString(p_absorbed->text());
+    if(!l_absorbed_label.isEmpty()){
+        const QString l_label = QString(this->text());
+        this->setText_lv1(l_label.isEmpty() ? l_absorbed_label : l_label + " " + l_absorbed_label);
+    }
+
+    // m_type slot types
+    copyMissingSlotTypes(p_absorbed, this);
+
+    // edges above AUTO are inserted at the top of this vertex's ring --> processed in reverse to keep their order
+    QList<EdgeToMove> l_ordered;
+    for(int l_i = l_edges.size() - 1; l_i >= 0; l_i--) if(l_edges[l_i].m_above_auto) l_ordered.append(l_edges[l_i]);
+    for(const EdgeToMove& l_e : l_edges) if(!l_e.m_above_auto) l_ordered.append(l_e);
+
+    for(const EdgeToMove& l_e : l_ordered){
+        Item_lv2* l_edge = l_e.m_edge;
+        const SpecialItemID l_type = l_edge->getType_si_id(0);
+
+        // field (simple edge)
+        if(l_edge->isSimpleEdge()){
+            const QString l_content = QString(l_edge->text());
+            if(!l_existing_fields.contains({l_type, l_content})){
+                Item_lv2* l_new = this->setFieldEdgeForceNew(l_content, l_type);
+                copyMissingSlotTypes(l_edge, l_new);
+                l_existing_fields.insert({l_type, l_content});
+            }
+            l_edge->unlinkEdge();
+            continue;
+        }
+
+        // full edge
+        const ItemID l_target_id = l_edge->target_item_id();
+        if(l_target_id == this->item_id() || l_target_id == p_absorbed->item_id() || l_existing_full.contains({l_type, l_target_id})){
+            l_edge->deleteEdge();
+            continue;
+        }
+        Item_lv2* l_target = l_edge->getTarget_lv2();
+        const InsertionPoint l_where = l_e.m_special ? InsertionPoint::at_bottom_force_special :
+                                           (l_e.m_above_auto ? InsertionPoint::at_top : InsertionPoint::at_bottom);
+        Item_lv2* l_new_edge;
+        if(l_edge->hasReciprocal() && (l_target->isFullVertex() || l_target->isFullEdge()) &&
+           (StorageStatic::getSpecialItemPointer(l_edge->getReciprocalEdge_lv2()->getType_si_id(0))->flags() & SI_HAS_RECIPROCAL)){
+            // created from the far end, below the old reciprocal
+            Item_lv2* l_old_reciprocal = l_edge->getReciprocalEdge_lv2();
+            Item_lv2* l_new_reciprocal = l_target->linkTo(this, l_old_reciprocal->getType_si_id(0),
+                                                          InsertionPoint::below_specified, l_where, l_old_reciprocal);
+            copyMissingSlotTypes(l_old_reciprocal, l_new_reciprocal);
+            if(l_old_reciprocal->flags() & M1Env::EDGE_IS_OPEN) l_new_reciprocal->setFlag(M1Env::EDGE_IS_OPEN);
+            l_new_edge = l_new_reciprocal->getReciprocalEdge_lv2();
+        }
+        else
+            l_new_edge = this->linkTo(l_target, l_type, l_where, InsertionPoint::at_bottom);
+        copyMissingSlotTypes(l_edge, l_new_edge);
+        if(l_edge->flags() & M1Env::EDGE_IS_OPEN) l_new_edge->setFlag(M1Env::EDGE_IS_OPEN);
+        l_existing_full.insert({l_type, l_target_id});
+        l_edge->deleteEdge();
+    }
+
+    M1_FUNC_EXIT
+    return QString();
 }
