@@ -7,6 +7,14 @@
 #include "m1B_lv1_item.h"
 #include "m1B_store.h"
 
+/** \defgroup LV2 Level 2 Item - Class M1Store::Item_lv2 + Iterastors
+ *
+ *  Graph manipulation API provided to the rest of the system. There are no private members in M1Store::Item_lv2.
+ *  The data it handles is still the same as in M1Store::Item_lv0 and M1Store::Item_lv1 (the 128 byte long union which lives in the mmap() area).
+ *
+ *  This clas cooperates with M1Store::Storage for the creation of new Items.
+ */
+
 namespace M1Store{
 class Item_lv2_iterator_base;
 class Item_lv2_iterator;
@@ -129,6 +137,7 @@ class Item_lv2 : public Item_lv1 {
         bool setType(const SpecialItemID p_type_si_id);
         bool setType(const Item_lv2* p_type_lv2);
         bool setType(const char* p_mnemonic);
+        bool unsetType(const SpecialItemID p_type_si_id);
 
         bool isOfType(const SpecialItem* p_type_si) const;
         bool isOfType(const SpecialItemID p_type_si_id) const;

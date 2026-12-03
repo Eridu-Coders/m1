@@ -16,6 +16,7 @@ find_package(Boost COMPONENTS system filesystem program_options REQUIRED)
 # find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets)
 find_package(Qt6 REQUIRED COMPONENTS Core)
 find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets)
+find_package(Qt6 REQUIRED COMPONENTS Network)
 
 set(PROJECT_SOURCES
         main.cpp
@@ -68,6 +69,16 @@ set(PROJECT_SOURCES
         m1B_archive_describe.cpp
         m1D_rollback_panel.h
         m1D_rollback_panel.cpp
+        m1B_aichat.h
+        m1B_aichat.cpp
+        m1B_tei_export.h
+        m1B_tei_export.cpp
+        m1D_aichat_relay.h
+        m1D_aichat_relay.cpp
+        m1B_gemini.h
+        m1B_gemini.cpp
+        m1D_aichat_panel.h
+        m1D_aichat_panel.cpp
 )
 
 # m1D_passages_panel.h
@@ -102,6 +113,7 @@ endif()
 
 target_link_libraries(m1 PRIVATE Qt${QT_VERSION_MAJOR}::Widgets Qt6::WebEngineWidgets lmdb ${Boost_FILESYSTEM_LIBRARY} ${Boost_PROGRAM_OPTIONS_LIBRARY})
 target_link_libraries(m1 PRIVATE Qt6::Core)
+target_link_libraries(m1 PRIVATE Qt6::Network)
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an

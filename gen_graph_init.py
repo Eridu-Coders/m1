@@ -491,6 +491,25 @@ g_special_vertices = [
     # --------------------------- Contact ID fields -----------------------
     [1, 'MSGLK', 'Messaging app links',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_MSG_LINKS_SIID', None,       'Phone number messaging app links (W/T/S/V)'],
     [1, 'PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
+    # --------------------------- AI chats (AICHT) -------------------------
+    # life cycle states: edge-less icon types (one slot of m_type, swapped at each transition)
+    [3, 'AICPL', 'AI chat: pre-launch',       ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_PRELAUNCH_ICON_PATH', 'AICHAT_PRELAUNCH_SIID', None,    'AI chat state: pre-launch (set-up, not started yet)'],
+    [3, 'AICON', 'AI chat: ongoing',          ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_ONGOING_ICON_PATH',  'AICHAT_ONGOING_SIID', None,        'AI chat state: ongoing conversation'],
+    [3, 'AICCL', 'AI chat: closed',           ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_CLOSED_ICON_PATH',   'AICHAT_CLOSED_SIID', None,         'AI chat state: closed (cannot be reopened)'],
+    # fields of AICHT nodes
+    [3, 'AICMD', 'AI chat model',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_MODEL_SIID', None,          'AI chat: model name (e.g. gemini-4-carbon)'],
+    [3, 'AICSI', 'AI chat system instructions', ['SI_IS_TYPE', 'SI_FIELD_TYPE'],           None,                        'AICHAT_INSTRUCTIONS_SIID', None,   'AI chat: system instructions'],
+    [3, 'AICTL', 'AI chat thinking level',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_THINKING_SIID', None,       'AI chat: thinking level (minimal/low/medium/high)'],
+    [3, 'AICEX', 'AI chat example cycle',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_EXAMPLE_SIID', None,        'AI chat: ItemID of the chosen example cycle'],
+    [3, 'AICCN', 'AI chat context snapshot',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CONTEXT_SIID', None,        'AI chat: TEI context package frozen at Start Chat / Refresh Context'],
+    [3, 'AICCI', 'AI chat cache name',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHE_NAME_SIID', None,     'AI chat: name of the explicit context cache, if any'],
+    [3, 'AICCE', 'AI chat cache expiry',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHE_EXPIRY_SIID', None,   'AI chat: expiry time of the explicit context cache (ISO 8601)'],
+    [3, 'AICPT', 'AI chat prompt tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_PROMPT_TOKENS_SIID', None,  'AI chat: total prompt tokens'],
+    [3, 'AICKT', 'AI chat cached tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHED_TOKENS_SIID', None,  'AI chat: total cached prompt tokens'],
+    [3, 'AICOT', 'AI chat output tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_OUTPUT_TOKENS_SIID', None,  'AI chat: total output (incl. thinking) tokens'],
+    [3, 'AICCO', 'AI chat cost',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_COST_SIID', None,           'AI chat: total estimated cost (USD)'],
+    [3, 'AICRR', 'AI chat raw response',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_RAW_RESPONSE_SIID', None,   'AI chat: raw text of the last response'],
+    [4, 'AICLX', 'AI chat lexicon elements',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_LEXICON_ELEMENTS_SIID', None, 'AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported'],
 ]
 
 g_vertices = [
@@ -593,6 +612,13 @@ g_vertices = [
     [1, 'Sloka Bhashya (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'SLBHS', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_SLOKA_BHASHYA_ICON_PATH', 'TEXT_SLOKA_BHASHYA_SIID'],
     [1, 'WfW Translation Unit (type)',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TRLUN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_UNIT_ICON_PATH', 'TEXT_WFW_UNIT_SIID'],
     [1, 'WfW Form (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'WFFRM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_FORM_ICON_PATH', 'TEXT_WFW_FORM_SIID'],
+    # --------------------------- AI chats ---------------------------------
+    [3, 'AI Chats Root (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'AICHT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                      'SI_IS_SELECTABLE'],                'AICHAT_ICON_PATH',       'AICHAT_SIID'],
+    [3, 'AI Chat Context Folder',       ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'AICFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                      'SI_IS_SELECTABLE'],                'AICHAT_CONTEXT_ICON_PATH', 'AICHAT_CONTEXT_FLDR_SIID'],
+    [3, 'Example Cycles (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'AICHT')], 'CYCEX', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+                                                                                                                      'SI_IS_ICON_TYPE'],                 'AICHAT_EXAMPLE_ICON_PATH', 'AICHAT_EXAMPLE_CYCLE_SIID'],
 ]
 
 # hand-written data migrations: graph version --> C++ statement run when the graph is upgraded to that version
@@ -1229,6 +1255,7 @@ if __name__ == '__main__':
                            (f'    {l_code}\n' if l_code else '') + '}\n')
         l_dispatch += f'        case {l_v - 1}: {l_method}(); break;\n'
     l_upgrade_decl += '            static void upgrade_step(unsigned int p_from_version);\n'
+    l_upgrade_decl += '            static int refresh_icon_paths();\n'
     l_upgrade_decl += '            static void data_migration_step(unsigned int p_to_version);\n'
     l_upgrade_impl += ('\n/**\n * @brief performs the single upgrade step from version p_from_version to p_from_version + 1\n */\n' +
                        'void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){\n' +
@@ -1241,6 +1268,23 @@ if __name__ == '__main__':
                        '    switch(p_to_version){\n' +
                        ''.join(f'        case {l_v}: {g_data_migrations[l_v]}\n            break;\n' for l_v in sorted(g_data_migrations)) +
                        '        default: break;\n    }\n}\n')
+    # icon paths of all the special items above, refreshed from the source code at each launch (the paths stored at
+    # creation time are otherwise kept forever): (mnemonic, icon path constant or None --> UNKOWN_ICON_PATH, as at creation)
+    l_icon_rows = []
+    for _, l_mnemo, _, _, l_icon_path, _, l_reciprocal, _ in g_special_vertices:
+        l_icon_rows.append((l_mnemo, l_icon_path))
+        if l_reciprocal:
+            l_icon_rows.append((l_reciprocal[0], l_reciprocal[3]))
+    for _, _, _, _, _, l_mnemo, _, l_icon_path, _ in g_vertices:
+        if l_mnemo:
+            l_icon_rows.append((l_mnemo, l_icon_path))
+    l_upgrade_impl += ('\n/**\n * @brief resets the icon paths of the special items of this file to their source-code values (called at each launch)\n' +
+                       ' * @return the number of icon paths changed\n */\n' +
+                       'int M1Env::GraphInit::refresh_icon_paths(){\n' +
+                       '    int l_changed = 0;\n' +
+                       ''.join(f'    if(M1Store::StorageStatic::setIconPath("{l_mn}", M1Env::{l_ip if l_ip else "UNKOWN_ICON_PATH"})) l_changed++;\n'
+                               for l_mn, l_ip in l_icon_rows) +
+                       '    return l_changed;\n}\n')
     l_base_code = l_version_code[1]
 
     with open('m1_src/m1B_graph_init.h', 'w') as l_fout:

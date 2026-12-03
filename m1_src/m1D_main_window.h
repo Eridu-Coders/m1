@@ -23,6 +23,7 @@ namespace M1UI{
 class TreeDisplay;
 class FieldsPanel;
 class RollbackPanel;
+class AIChatPanel;
 
 class MainWindow: public QMainWindow {
     Q_OBJECT
@@ -38,6 +39,11 @@ private:
     M1UI::TreeDisplay* m_tree_display_right;
     M1UI::FieldsPanel* m_fields_panel;
     M1UI::RollbackPanel* m_rollback_panel;
+    QWidget* m_left_panel = nullptr;            ///< left side (toolbar + tree + import footer)
+    M1UI::AIChatPanel* m_aichat_panel = nullptr;///< "AI Chat" tab, in the tabs only while an AI chat is selected
+    bool m_keep_chat_tab = false;               ///< refresh requested by the AI Chat tab: the tab stays
+    void focusedVertex(M1Store::Item_lv2* p_vertex);
+    void aichatBusy(bool p_busy);
     QWidget* m_edit_widget = nullptr;   ///< current "Edit" tab widget (replaced on each emitEdit)
 
     // TEI import from a folder's context menu (see importTeiFiles())

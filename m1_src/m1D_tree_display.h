@@ -108,6 +108,8 @@ namespace M1UI{
         void create_tei_text();
         void add_work_author();
         void import_tei_text();
+        void create_ai_chat();
+        void toggle_example_cycle();
     signals:
         void emitHtml(const QString& p_html);
         void emitFocusedVertex(M1Store::Item_lv2* p_vertex);

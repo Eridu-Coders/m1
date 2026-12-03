@@ -364,6 +364,16 @@ QString M1MidPlane::Interp::getHtml(const M1Store::Item_lv2* p_edge){
 }
 
 /**
+ * @brief Full HTML page of an item, without the technical section (e.g. the latest cycle in the AI Chat tab)
+ * @param p_item the item
+ * @return the page
+ */
+QString M1MidPlane::Interp::pageHtml(M1Store::Item_lv2* p_item){
+    std::shared_ptr<Interp> l_interp = getInterp(p_item);
+    return cm_html_template.arg(l_interp->getHtmlVirtual());
+}
+
+/**
  * @brief technical (debug) section appended at the bottom of the HTML display: class, edge, target
  * @param p_edge the edge leading to this item (may be nullptr: edge section omitted)
  * @return

@@ -6,25 +6,43 @@
 
 #include "m1A_constants.h"
 
+/** \defgroup LV0 Level 0 Item - Class M1Store::Item_lv0 and others
+ *
+ *  Base item instance level. Data as stored in the mmap() areas.
+ */
+
 namespace M1Store{
 
 using namespace M1Env;
     // ----------------------------------------- ItemType ----------------------------------------------------
     /**
-     * @brief Union struct for Item types. Either 4 16-bit short types or an regular (64-bit) ItemID
+     * @brief Type slot of an Item: either one full ItemID or four SpecialItemIDs (8 bytes in all).
+     *
+     * The same 8 bytes are read in one of two ways, selected by the TYPE_IS_ITEM_ID flag of the owning Item_lv0:
+     * - **ItemID mode**: the type is one arbitrary vertex of the graph (m_type_item).
+     * - **Special mode**: up to 4 special item types (m_type_short[0..3]), unused slots set to G_VOID_SI_ID.
+     *   This is the normal case: most vertices carry 1 to 4 special types (e.g. TEXT_CHUNK + TEI_HI).
+     *
+     * ItemType does not know which mode it is in. The owning Item_lv0 decides through its flags.
+     * Copy and assignment copy the whole 8 bytes, whatever the mode.
      *
      * \ingroup LV0
      */
     class ItemType{
         friend class Item_lv0;
     private:
+        /**
+         * @brief The 8-byte type storage, read according to the owning item's TYPE_IS_ITEM_ID flag.
+         */
         union {
-            ItemID m_type_item;             ///< Single Item case
-            SpecialItemID m_type_short[4];  ///< 4 Special Items case
+            ItemID m_type_item;             ///< ItemID mode: ID of the vertex that is this item's type
+            SpecialItemID m_type_short[4];  ///< Special mode: up to 4 special type IDs, unused slots = G_VOID_SI_ID
         } t;
 
         /**
-         * @brief initSpecials initialize as 4 void special types
+         * @brief Puts the type in Special mode with all 4 slots empty (G_VOID_SI_ID).
+         *
+         * The owning Item_lv0 is responsible for clearing its TYPE_IS_ITEM_ID flag to match.
          */
         void initSpecials(){
             t.m_type_short[0] = G_VOID_SI_ID;
@@ -33,52 +51,58 @@ using namespace M1Env;
             t.m_type_short[3] = G_VOID_SI_ID;
         }
         /**
-         * @brief initItem initialize as 1 Item type
+         * @brief Puts the type in ItemID mode, with no type vertex yet (G_VOID_ITEM_ID).
+         *
+         * The owning Item_lv0 is responsible for setting its TYPE_IS_ITEM_ID flag to match.
          */
         void initItem(){t.m_type_item = G_VOID_ITEM_ID;}
     public:
         /**
-         * @brief ItemType Constructor 0 (Empty constructor) --> init as 4 void special types
+         * @brief Default constructor: Special mode, all 4 slots empty (G_VOID_SI_ID).
          */
         ItemType(){initSpecials();}
 
         /**
-         * @brief ItemType Constructor 1 (copy constructor)
-         *
-         * @param p_type ref to another ItemType instance
+         * @brief Copy constructor: copies all 8 bytes, whatever the mode.
+         * @param p_type_item_id the ItemType to copy
          */
         ItemType(const ItemType& p_type_item_id){ t.m_type_item = p_type_item_id.t.m_type_item;}
 
         /**
-         * @brief Constructor 2 - set the ItemID type
-         * @param p_item_id
+         * @brief Constructs an ItemID-mode type.
+         *
+         * The owning Item_lv0 must have its TYPE_IS_ITEM_ID flag set.
+         * @param p_item_id ID of the vertex that will be the type
          */
         ItemType(const ItemID p_item_id) { t.m_type_item = p_item_id; }
 
         ItemType(const SpecialItemID p_0, const SpecialItemID p_1, const SpecialItemID p_2, const SpecialItemID p_3);
 
         /**
-         * @brief Constructor 4 - single SpecialItemID value - others set to G_VOID_SI_ID
-         * @param p_0 SpecialItemID to be assigned to thes slot
+         * @brief Constructs a Special-mode type with a single special type in slot 0, the other 3 slots empty.
+         * @param p_0 special type for slot 0
          */
         ItemType(const SpecialItemID p_0) : ItemType(p_0, G_VOID_SI_ID, G_VOID_SI_ID, G_VOID_SI_ID){}
 
         /**
-         * @brief operator = overloading
-         *
-         * @param p_type ref to another ItemType instance
+         * @brief Assignment: copies all 8 bytes, whatever the mode.
+         * @param p_type_class the ItemType to copy
          */
         void operator=(const ItemType& p_type_class){ t.m_type_item = p_type_class.t.m_type_item;}
 
         /**
-         * @brief Setter 1 - 1 ItemID type
-         * @param p_id The ItemID to be stored
+         * @brief Stores an ItemID type, overwriting all 4 special slots.
+         *
+         * The owning Item_lv0 must have its TYPE_IS_ITEM_ID flag set.
+         * @param p_item_id ID of the vertex that will be the type
          */
         void setItemIDType(const ItemID p_item_id) { t.m_type_item = p_item_id;}
 
         /**
-         * @brief getter 1 - as an ItemID
-         * @return The ItemID stored in this instance
+         * @brief Reads the type as an ItemID.
+         *
+         * Only meaningful in ItemID mode. In Special mode it returns the 4 slots packed into 64 bits.
+         * @return ID of the type vertex
          */
         ItemID getItemIDType() const {return t.m_type_item; }
 
@@ -91,10 +115,26 @@ using namespace M1Env;
 
     // ----------------------------------------- Item ----------------------------------------------------
     /**
-     * @brief The Item class - vertices and edges - 128 bytes long
-     * \ingroup LV0
+     * @brief Raw storage record of a graph item (vertex or edge): exactly 128 bytes, living in the items mmap() area.
      *
-     * Instances of this class live in the items mmap() area
+     * Instances are never constructed normally. A pointer into the mmap() area is cast to Item_lv0*,
+     * and Item_lv1/Item_lv2 add behaviour on top without adding any data.
+     *
+     * Every item starts with 3 shared members (ID, flags, type). The rest is a 4-way union. The branch is selected by
+     * `m_flags & ITEM_NATURE_MASK`:
+     * | Nature        | Flags | Union branch | Main contents                                                                                              |
+     * |---------------|-------|--------------|------------------------------------------------------------------------------------------------------------|
+     * | FULL_VERTEX   | 0x1   | p.v.f        | extra flags, incoming edge count, dates, edge ring heads (ordinary + special), AUTO edge, text / string ID |
+     * | SIMPLE_VERTEX | 0x3   | p.v.s        | local text only (reserved for future developments, not created at present)                                 |
+     * | FULL_EDGE     | 0x0   | p.e.f        | same header as a full vertex + origin, target, previous/next in ring, reciprocal                           |
+     * | SIMPLE_EDGE   | 0x2   | p.e.s        | origin, previous/next in ring, text or string ID (used for fields)                                         |
+     *
+     * Text that fits goes into the branch's local `m_text`. Longer text goes into the string store (m_string_id).
+     *
+     * The lv0 setters and getters do no checking of their own. Their only check on the item's nature is a Q_ASSERT,
+     * which is compiled out of release builds. Callers must use the member that matches the item's nature.
+     *
+     * \ingroup LV0
      */
     class Item_lv0{
         friend class StorageStatic;
@@ -104,73 +144,79 @@ using namespace M1Env;
         /** \defgroup ShareMb Shared Members - present in all 4 kinds of Items
          * \ingroup LV0
          *
+         * These sit at the same offsets in every item, whatever its nature, so they can be read before the nature is known.
          * @{
          */
-        ItemID m_item_id;   ///< (0) Item ID
-        FlagField m_flags;  ///< (1) Primary flag field
-        ItemType m_type;    ///< (2) Item type
+        ItemID m_item_id;   ///< (0) Item ID = slot index in the items mmap() area (byte offset = m_item_id * 128)
+        FlagField m_flags;  ///< (1) Primary flags: nature (ITEM_NATURE_MASK), TYPE_IS_ITEM_ID, IS_SPECIAL, EDGE_DEAD, ...
+        ItemType m_type;    ///< (2) Item type, either one ItemID or 4 SpecialItemIDs, depending on TYPE_IS_ITEM_ID in m_flags
         /**@}*/ //end of ShareMb
 
-        /** \defgroup SpecMb Branch-specific Members - present in only one kind of member (= branch of the 4-way union)
+        /** \defgroup SpecMb Branch-specific Members - present in only one kind of Item (= branch of the 4-way union)
          * \ingroup LV0
          *
+         * The branch is selected by `m_flags & ITEM_NATURE_MASK` (see the Item_lv0 class description). Numbers in
+         * parentheses are member positions within the record, counting the 3 shared members (0) to (2).
+         * Local text buffers are \0 terminated when shorter than their capacity. Longer text goes to the string store.
+         * Edge rings are circular: a lone edge has previous = next = itself.
          * @{
          */
         union{
             union{
                 struct{
-                    StringID m_search_string_id;                ///< (3) ID for the search string, if any (G_VOID_ITEM_ID otherwise)
-                    char m_text[SIMPLE_VERTEX_TEXT_LEN];        ///< (4) Local string space
-                }s; ///< Simple Vertex branch of the 4-way union
+                    StringID m_search_string_id;                ///< (3) ID of the search string in the string store, if any (G_VOID_ITEM_ID otherwise)
+                    char m_text[SIMPLE_VERTEX_TEXT_LEN];        ///< (4) Local text (96 bytes)
+                }s; ///< Simple Vertex branch (reserved for future developments)
                 struct{
                     FlagField m_flags_extra;                    ///< (3) Extra flag field
-                    ItemCounter m_incoming_edges;               ///< (4) Number of incoming edges
+                    ItemCounter m_incoming_edges;               ///< (4) Number of incoming edges (edges whose target is this item)
                     Date m_creation_date;                       ///< (5) Creation date
-                    Date m_lastmod_date;                        ///< (6) Last Modification date
-                    ItemID m_first_edge;                        ///< (7) ID of first edge, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_first_edge_special;                ///< (8) ID of first special edge, if any (G_VOID_ITEM_ID otherwise)
-                    char m_text[FULL_VERTEX_TEXT_LEN];          ///< (9) Local string space
+                    Date m_lastmod_date;                        ///< (6) Last modification date
+                    ItemID m_first_edge;                        ///< (7) Head of the ordinary edge ring, if any (G_VOID_ITEM_ID otherwise)
+                    ItemID m_first_edge_special;                ///< (8) Head of the special edge ring, if any (G_VOID_ITEM_ID otherwise)
+                    char m_text[FULL_VERTEX_TEXT_LEN];          ///< (9) Local text (32 bytes), used when the label fits
 
-                    ItemID m_auto_edge;                         ///< (10) ID of AUTO edge, if any (G_VOID_ITEM_ID otherwise)
-                    StringID m_string_id;                       ///< (11) ID of string, if any (G_VOID_ITEM_ID otherwise)
-                    StringID m_search_string_id;                ///< (12) ID for the search string, if any (G_VOID_ITEM_ID otherwise)
-                }f; ///< Full Vertex branch of the 4-way union
-            }v; ///< Simple/Full vertices branches
+                    ItemID m_auto_edge;                         ///< (10) ID of the AUTO edge, if any (G_VOID_ITEM_ID otherwise)
+                    StringID m_string_id;                       ///< (11) ID of the label in the string store, if too long for m_text (G_VOID_ITEM_ID otherwise)
+                    StringID m_search_string_id;                ///< (12) ID of the search string in the string store, if any (G_VOID_ITEM_ID otherwise)
+                }f; ///< Full Vertex branch
+            }v; ///< Vertex branches (simple / full)
             union{
                 struct{
-                    StringID m_search_string_id;                ///< (3) ID for the sarch string
-                    ItemID m_v_origin;                          ///< (4) origin, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_e_previous;                        ///< (5) previous edge, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_e_next;                            ///< (6) next edge, if any (G_VOID_ITEM_ID otherwise)
-                    StringID m_string_id;                       ///< (7) ID of string, if any (G_VOID_ITEM_ID otherwise)
-                    char m_text[SIMPLE_EDGE_TEXT_LEN];          ///< (8) Local string space
-                }s; ///< Simple Edge branch of the 4-way union
+                    StringID m_search_string_id;                ///< (3) ID of the search string in the string store, if any (G_VOID_ITEM_ID otherwise)
+                    ItemID m_v_origin;                          ///< (4) Origin item (simple edges have no target)
+                    ItemID m_e_previous;                        ///< (5) Previous edge in the origin's circular ring
+                    ItemID m_e_next;                            ///< (6) Next edge in the origin's circular ring
+                    StringID m_string_id;                       ///< (7) ID of the value in the string store, if too long for m_text (G_VOID_ITEM_ID otherwise)
+                    char m_text[SIMPLE_EDGE_TEXT_LEN];          ///< (8) Local text (64 bytes): the field value
+                }s; ///< Simple Edge branch (fields)
                 struct{
                     FlagField m_flags_extra;                    ///< (3) Extra flag field
-                    ItemCounter m_incoming_edges;               ///< (4) Number of incoming edges
+                    ItemCounter m_incoming_edges;               ///< (4) Number of incoming edges (edges whose target is this edge)
                     Date m_creation_date;                       ///< (5) Creation date
-                    Date m_lastmod_date;                        ///< (6) Last Modification date
-                    ItemID m_first_edge;                        ///< (7) ID of first edge, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_first_edge_special;                ///< (8) ID of first special edge, if any (G_VOID_ITEM_ID otherwise)
-                    char m_text[FULL_EDGE_TEXT_LEN];            ///< (9) Local string space
+                    Date m_lastmod_date;                        ///< (6) Last modification date
+                    ItemID m_first_edge;                        ///< (7) Head of this edge's own ordinary edge ring, if any (G_VOID_ITEM_ID otherwise)
+                    ItemID m_first_edge_special;                ///< (8) Head of this edge's own special edge ring, if any (G_VOID_ITEM_ID otherwise)
+                    char m_text[FULL_EDGE_TEXT_LEN];            ///< (9) Local text (16 bytes, no string store fallback)
 
-                    ItemID m_v_origin;                          ///< (10) origin, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_v_target;                          ///< (11) target, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_e_previous;                        ///< (12) previous edge, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_e_next;                            ///< (13) next edge, if any (G_VOID_ITEM_ID otherwise)
-                    ItemID m_e_reciprocal;                      ///< (14) ID of reciprocal edge, if any (G_VOID_ITEM_ID otherwise)
-                }f; ///< Full Edge branch of the 4-way union
-            }e; ///< Simple/Full Edges branches
-        }p; ///< Rest of the payload (branch-specific)
+                    ItemID m_v_origin;                          ///< (10) Origin item
+                    ItemID m_v_target;                          ///< (11) Target item
+                    ItemID m_e_previous;                        ///< (12) Previous edge in the origin's circular ring
+                    ItemID m_e_next;                            ///< (13) Next edge in the origin's circular ring
+                    ItemID m_e_reciprocal;                      ///< (14) Reciprocal edge (target → origin), if any (G_VOID_ITEM_ID otherwise)
+                }f; ///< Full Edge branch
+            }e; ///< Edge branches (simple / full)
+        }p; ///< Branch-specific part of the record (selected by the item's nature)
         /**@}*/ //end of SpecMb
     public:
         // number of bits == 1 in a flag field (for set/unset flags)
         static unsigned short count_1_bits(const FlagField p_flag);
 
         /**
-         * @brief Unused, except in tests
+         * @brief Default constructor: does nothing and leaves every member uninitialized. Used only in tests.
          *
-         * Does nothing. The class is not supposed to be constructed but cast from an mmap() area pointer
+         * Real items are never constructed. A pointer into the items mmap() area is cast to Item_lv0* and then
+         * set up with initializeMembers_lv0().
          */
         Item_lv0(){}
         Item_lv0(const ItemID p_item_id,
@@ -196,7 +242,9 @@ using namespace M1Env;
         void setAutoEdge_lv0(const ItemID p_auto_edge);
         void setFirstEdgeSpecial_lv0(const ItemID p_first_edge_special);
         void setCreationDate_lv0(const QDateTime& p_date);
+        void setCD2Now_lv0();
         void setLastmodDate_lv0(const QDateTime& p_date);
+        void setLMD2Now_lv0();
         void setIncomingEdges_lv0(const ItemCounter p_incoming_edges);
         void setText_lv0(const QString& p_text);
         void setSearchString_lv0(const QString& p_search_string);

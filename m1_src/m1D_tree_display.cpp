@@ -8,6 +8,8 @@
 #include "m1B_lv2_iterators.h"
 #include "m1B_archive.h"
 #include "m1B_tei_interface.h"
+#include "m1B_aichat.h"
+#include <QInputDialog>
 
 #include <QMessageBox>
 #include <QDialog>
@@ -776,6 +778,45 @@ void M1UI::TreeDisplay::create_tei_work(){
         }
 
         if(l_create_text) createEmptyText(l_work, l_text_title_text, l_head_title_text, l_with_para->isChecked());
+    }
+    m_main_window->refresh();
+}
+
+/**
+ * @brief M1UI::TreeDisplay::create_ai_chat - context menu "Create New AI Chat" on a non-TEI vertex (same rule as "Create New Work")
+ *
+ * Asks for the chat title, then creates the chat in the pre-launch state (see M1Store::AIChat::createChat()), owned by the
+ * clicked vertex (unless it is the AI Chats type vertex itself, which already lists it through ITO).
+ */
+void M1UI::TreeDisplay::create_ai_chat(){
+    if(m_target_for_menu_actions == nullptr) return;
+    M1Store::Item_lv2* l_parent = m_target_for_menu_actions->myself();
+    if(l_parent == nullptr || !l_parent->isFullVertex()) return;
+
+    bool l_ok = false;
+    const QString l_title = QInputDialog::getText(this, "New AI Chat", QString("Title of the new AI chat under \"%1\":").arg(l_parent->text()),
+                                                  QLineEdit::Normal, QString(), &l_ok).trimmed();
+    if(!l_ok || l_title.isEmpty()) return;
+    qCDebug(g_cat_tree_display) << "New AI chat" << l_title << "under" << l_parent->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx(QString("New AI chat %1").arg(l_title));
+        M1Store::AIChat::createChat(l_parent, l_title);
+    }
+    m_main_window->refresh();
+}
+
+/**
+ * @brief M1UI::TreeDisplay::toggle_example_cycle - context menu "Select as Example Cycle" / "Remove from Example Cycles"
+ * on a <div type="cycle">: adds the CYCEX type to the cycle or removes it (see M1Store::AIChat::setExampleCycle())
+ */
+void M1UI::TreeDisplay::toggle_example_cycle(){
+    if(m_target_for_menu_actions == nullptr) return;
+    M1Store::Item_lv2* l_div = m_target_for_menu_actions->myself();
+    if(!M1Store::AIChat::isCycle(l_div)) return;
+    const bool l_example = !M1Store::AIChat::isExampleCycle(l_div);
+    {
+        M1Store::Transaction l_archive_tx(QString(l_example ? "Select example cycle %1" : "Remove example cycle %1").arg(l_div->text()));
+        M1Store::AIChat::setExampleCycle(l_div, l_example);
     }
     m_main_window->refresh();
 }

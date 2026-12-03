@@ -194,7 +194,9 @@ void M1Store::StorageStatic::storeSetUp(bool p_reset){
     // re-allow logging
     M1Env::EnvStatic::setSilentMode(false);
 
-    // icons
+    // icon paths reset to their source-code values (m1A_constants.h), then icons
+    int l_icons_changed = M1Env::GraphInit::refresh_icon_paths();
+    if(l_icons_changed > 0) qCDebug(g_cat_store) << QString("%1 icon path(s) updated from the source code").arg(l_icons_changed);
     loadIcons();
 
     // archive log: snapshot + empty log + dirty marker, then all further updates must be done within transactions
@@ -347,6 +349,23 @@ void M1Store::StorageStatic::loadIcons(){
     }
 
     M1_FUNC_EXIT
+}
+
+/**
+ * @brief Sets the icon path of a special item (saved with the other icon paths at shutdown, see saveUtilities())
+ *
+ * Used at each launch, before loadIcons(), to bring the stored paths in line with the source code (see GraphInit::refresh_icon_paths()).
+ * @param p_mnemonic mnemonic of the special item (nothing is done if it does not exist)
+ * @param p_icon_path the new icon path
+ * @return true if the stored path was changed
+ */
+bool M1Store::StorageStatic::setIconPath(const char* p_mnemonic, const char* p_icon_path){
+    if(!menmonic_exists(p_mnemonic)) return false;
+    const SpecialItemID l_si_id = getSpecialID(p_mnemonic);
+    if(l_si_id >= cm_icon_path.size() || cm_icon_path[l_si_id] == QString(p_icon_path)) return false;
+    qCDebug(g_cat_store) << QString("Icon path of [%1]: %2 --> %3").arg(p_mnemonic, cm_icon_path[l_si_id], p_icon_path);
+    cm_icon_path[l_si_id] = QString(p_icon_path);
+    return true;
 }
 
 /**

@@ -108,11 +108,35 @@ void M1Store::Item_lv1::setCreationDate_lv1(const QDateTime& p_date){
     M1Store::Item_lv0::setCreationDate_lv0(p_date);
     M1_FUNC_EXIT
 }
+/**
+ * @brief Sets the creation date of this full item to the current date and time, after logging its before-image to the archive.
+ *
+ * See Item_lv0::setCD2Now_lv0().
+ */
+void M1Store::Item_lv1::setCD2Now_lv1(){
+    M1_FUNC_ENTRY(g_cat_lv1_members, "Entry")
+    // archive log: before-image
+    M1Store::Archive::touchItem(this->item_id());
+    M1Store::Item_lv0::setCD2Now_lv0();
+    M1_FUNC_EXIT
+}
 void M1Store::Item_lv1::setLastmodDate_lv1(const QDateTime& p_date){
     M1_FUNC_ENTRY(g_cat_lv1_members, "Entry")
     // archive log: before-image
     M1Store::Archive::touchItem(this->item_id());
     M1Store::Item_lv0::setLastmodDate_lv0(p_date);
+    M1_FUNC_EXIT
+}
+/**
+ * @brief Sets the last modification date of this full item to the current date and time, after logging its before-image to the archive.
+ *
+ * See Item_lv0::setLMD2Now_lv0().
+ */
+void M1Store::Item_lv1::setLMD2Now_lv1(){
+    M1_FUNC_ENTRY(g_cat_lv1_members, "Entry")
+    // archive log: before-image
+    M1Store::Archive::touchItem(this->item_id());
+    M1Store::Item_lv0::setLMD2Now_lv0();
     M1_FUNC_EXIT
 }
 

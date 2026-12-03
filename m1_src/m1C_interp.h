@@ -187,6 +187,7 @@ public:
     static void invalidateAllCaches();
     static std::shared_ptr<Interp> getInterp(M1Store::Item_lv2* p_myself);
     static QString dbgMapContents(bool p_html);
+    static QString pageHtml(M1Store::Item_lv2* p_item);
     static void garbageCollect();
     static void clearCache();
 

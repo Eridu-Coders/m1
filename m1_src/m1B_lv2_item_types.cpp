@@ -1,5 +1,6 @@
 #include "m1A_env.h"
 #include "m1B_lv2_item.h"
+#include "m1B_lv2_iterators.h"
 #include "m1B_store.h"
 #include "m1B_graph_init.h"
 
@@ -128,7 +129,8 @@ bool M1Store::Item_lv2::isOfType(const SpecialItemID p_type_si_id) const{
                  l_current_edge = l_current_edge->get_next_lv2()){
 
                 // ... until an edge of the from ---ISA---> (expected ItemID) is found
-                if(l_current_edge->isOfType_member("_ISA_") && l_current_edge->target_item_id() == l_expected_target_id){
+                // dead ISA edges (removed types, see unsetType()) do not count
+                if(!l_current_edge->isDead() && l_current_edge->isOfType_member("_ISA_") && l_current_edge->target_item_id() == l_expected_target_id){
                     l_ret = true;
                     break;
                 }
@@ -137,6 +139,39 @@ bool M1Store::Item_lv2::isOfType(const SpecialItemID p_type_si_id) const{
         }
     }
 
+    M1_FUNC_EXIT
+    return l_ret;
+}
+
+/**
+ * @brief Removes a special type from this item: the reverse of setType()
+ *
+ * Frees every m_type slot holding p_type_si_id (Special mode only: nothing is done to the slots of an item typed by an ItemID),
+ * then, for full items, marks dead (deleteEdge(), together with its ITO reciprocal) every live ISA edge leading to the
+ * type's vertex. Freed slots are reused by the next setType(). Archive-logged through the lv1 setters: call it inside a Transaction.
+ * @param p_type_si_id the SpecialItemID of the type to remove
+ * @return true if the item had this type (in a slot or through an ISA edge), false otherwise
+ */
+bool M1Store::Item_lv2::unsetType(const SpecialItemID p_type_si_id){
+    M1_FUNC_ENTRY(g_cat_lv2_members, QString("Unset type: %1").arg(M1Store::StorageStatic::getSpecialItemPointer(p_type_si_id)->mnemonic()))
+    bool l_ret = false;
+    if((flags() & TYPE_IS_ITEM_ID) == 0)
+        for(unsigned int i = 0; i < 4; i++)
+            if(getType_si_id(i) == p_type_si_id){
+                setType_member_si_id(i, G_VOID_SI_ID);
+                l_ret = true;
+            }
+
+    if(isFullVertex() || isFullEdge()){
+        ItemID l_type_item_id = StorageStatic::getSpecialItemPointer(p_type_si_id)->itemId();
+        if(l_type_item_id != G_VOID_ITEM_ID)
+            for(Item_lv2_iterator l_it = getIteratorSpecial(); !l_it.beyondEnd(); l_it.next())
+                if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType_member("_ISA_") &&
+                   l_it.at()->target_item_id() == l_type_item_id){
+                    l_it.at()->deleteEdge();
+                    l_ret = true;
+                }
+    }
     M1_FUNC_EXIT
     return l_ret;
 }

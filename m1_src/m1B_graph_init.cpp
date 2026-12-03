@@ -153,6 +153,38 @@ M1Env::SpecialItemID M1Env::PERS_ALIAS_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::PHONE_MSG_LINKS_SIID = G_NONEX_SI_ID;
 // [PHNCC] Phone number country code
 M1Env::SpecialItemID M1Env::PHONE_COUNTRY_CODE_SIID = G_NONEX_SI_ID;
+// [AICPL] AI chat state: pre-launch (set-up, not started yet)
+M1Env::SpecialItemID M1Env::AICHAT_PRELAUNCH_SIID = G_NONEX_SI_ID;
+// [AICON] AI chat state: ongoing conversation
+M1Env::SpecialItemID M1Env::AICHAT_ONGOING_SIID = G_NONEX_SI_ID;
+// [AICCL] AI chat state: closed (cannot be reopened)
+M1Env::SpecialItemID M1Env::AICHAT_CLOSED_SIID = G_NONEX_SI_ID;
+// [AICMD] AI chat: model name (e.g. gemini-4-carbon)
+M1Env::SpecialItemID M1Env::AICHAT_MODEL_SIID = G_NONEX_SI_ID;
+// [AICSI] AI chat: system instructions
+M1Env::SpecialItemID M1Env::AICHAT_INSTRUCTIONS_SIID = G_NONEX_SI_ID;
+// [AICTL] AI chat: thinking level (minimal/low/medium/high)
+M1Env::SpecialItemID M1Env::AICHAT_THINKING_SIID = G_NONEX_SI_ID;
+// [AICEX] AI chat: ItemID of the chosen example cycle
+M1Env::SpecialItemID M1Env::AICHAT_EXAMPLE_SIID = G_NONEX_SI_ID;
+// [AICCN] AI chat: TEI context package frozen at Start Chat / Refresh Context
+M1Env::SpecialItemID M1Env::AICHAT_CONTEXT_SIID = G_NONEX_SI_ID;
+// [AICCI] AI chat: name of the explicit context cache, if any
+M1Env::SpecialItemID M1Env::AICHAT_CACHE_NAME_SIID = G_NONEX_SI_ID;
+// [AICCE] AI chat: expiry time of the explicit context cache (ISO 8601)
+M1Env::SpecialItemID M1Env::AICHAT_CACHE_EXPIRY_SIID = G_NONEX_SI_ID;
+// [AICPT] AI chat: total prompt tokens
+M1Env::SpecialItemID M1Env::AICHAT_PROMPT_TOKENS_SIID = G_NONEX_SI_ID;
+// [AICKT] AI chat: total cached prompt tokens
+M1Env::SpecialItemID M1Env::AICHAT_CACHED_TOKENS_SIID = G_NONEX_SI_ID;
+// [AICOT] AI chat: total output (incl. thinking) tokens
+M1Env::SpecialItemID M1Env::AICHAT_OUTPUT_TOKENS_SIID = G_NONEX_SI_ID;
+// [AICCO] AI chat: total estimated cost (USD)
+M1Env::SpecialItemID M1Env::AICHAT_COST_SIID = G_NONEX_SI_ID;
+// [AICRR] AI chat: raw text of the last response
+M1Env::SpecialItemID M1Env::AICHAT_RAW_RESPONSE_SIID = G_NONEX_SI_ID;
+// [AICLX] AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
+M1Env::SpecialItemID M1Env::AICHAT_LEXICON_ELEMENTS_SIID = G_NONEX_SI_ID;
 
 M1Env::SpecialItemID M1Env::ROOT_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::HOME_SIID = G_NONEX_SI_ID;
@@ -225,6 +257,9 @@ M1Env::SpecialItemID M1Env::TEXT_SLOKA_TRANSLIT_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_SLOKA_BHASHYA_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_WFW_UNIT_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::TEXT_WFW_FORM_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::AICHAT_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::AICHAT_CONTEXT_FLDR_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::AICHAT_EXAMPLE_CYCLE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ABBR__SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ANMCY_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ASPCT_SIID = G_NONEX_SI_ID;
@@ -411,6 +446,22 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::PERS_ALIAS_SIID = M1Store::StorageStatic::getSpecialID("PERAL");
     M1Env::PHONE_MSG_LINKS_SIID = M1Store::StorageStatic::getSpecialID("MSGLK");
     M1Env::PHONE_COUNTRY_CODE_SIID = M1Store::StorageStatic::getSpecialID("PHNCC");
+    M1Env::AICHAT_PRELAUNCH_SIID = M1Store::StorageStatic::getSpecialID("AICPL");
+    M1Env::AICHAT_ONGOING_SIID = M1Store::StorageStatic::getSpecialID("AICON");
+    M1Env::AICHAT_CLOSED_SIID = M1Store::StorageStatic::getSpecialID("AICCL");
+    M1Env::AICHAT_MODEL_SIID = M1Store::StorageStatic::getSpecialID("AICMD");
+    M1Env::AICHAT_INSTRUCTIONS_SIID = M1Store::StorageStatic::getSpecialID("AICSI");
+    M1Env::AICHAT_THINKING_SIID = M1Store::StorageStatic::getSpecialID("AICTL");
+    M1Env::AICHAT_EXAMPLE_SIID = M1Store::StorageStatic::getSpecialID("AICEX");
+    M1Env::AICHAT_CONTEXT_SIID = M1Store::StorageStatic::getSpecialID("AICCN");
+    M1Env::AICHAT_CACHE_NAME_SIID = M1Store::StorageStatic::getSpecialID("AICCI");
+    M1Env::AICHAT_CACHE_EXPIRY_SIID = M1Store::StorageStatic::getSpecialID("AICCE");
+    M1Env::AICHAT_PROMPT_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICPT");
+    M1Env::AICHAT_CACHED_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICKT");
+    M1Env::AICHAT_OUTPUT_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICOT");
+    M1Env::AICHAT_COST_SIID = M1Store::StorageStatic::getSpecialID("AICCO");
+    M1Env::AICHAT_RAW_RESPONSE_SIID = M1Store::StorageStatic::getSpecialID("AICRR");
+    M1Env::AICHAT_LEXICON_ELEMENTS_SIID = M1Store::StorageStatic::getSpecialID("AICLX");
     M1Env::ROOT_SIID = M1Store::StorageStatic::getSpecialID("ROOT_");
     M1Env::HOME_SIID = M1Store::StorageStatic::getSpecialID("HOME_");
     M1Env::TYPE_NODE_SIID = M1Store::StorageStatic::getSpecialID("TYPE_");
@@ -482,6 +533,9 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::TEXT_SLOKA_BHASHYA_SIID = M1Store::StorageStatic::getSpecialID("SLBHS");
     M1Env::TEXT_WFW_UNIT_SIID = M1Store::StorageStatic::getSpecialID("TRLUN");
     M1Env::TEXT_WFW_FORM_SIID = M1Store::StorageStatic::getSpecialID("WFFRM");
+    M1Env::AICHAT_SIID = M1Store::StorageStatic::getSpecialID("AICHT");
+    M1Env::AICHAT_CONTEXT_FLDR_SIID = M1Store::StorageStatic::getSpecialID("AICFL");
+    M1Env::AICHAT_EXAMPLE_CYCLE_SIID = M1Store::StorageStatic::getSpecialID("CYCEX");
     M1Env::ABBR__SIID = M1Store::StorageStatic::getSpecialID("ABBR_");
     M1Env::ANMCY_SIID = M1Store::StorageStatic::getSpecialID("ANMCY");
     M1Env::ASPCT_SIID = M1Store::StorageStatic::getSpecialID("ASPCT");
@@ -694,6 +748,22 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PERS_ALIAS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PERAL"), 4, 16, QChar('0')).arg("PERAL");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_MSG_LINKS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("MSGLK"), 4, 16, QChar('0')).arg("MSGLK");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_COUNTRY_CODE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PHNCC"), 4, 16, QChar('0')).arg("PHNCC");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_PRELAUNCH_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICPL"), 4, 16, QChar('0')).arg("AICPL");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_ONGOING_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICON"), 4, 16, QChar('0')).arg("AICON");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CLOSED_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCL"), 4, 16, QChar('0')).arg("AICCL");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_MODEL_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICMD"), 4, 16, QChar('0')).arg("AICMD");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_INSTRUCTIONS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICSI"), 4, 16, QChar('0')).arg("AICSI");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_THINKING_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICTL"), 4, 16, QChar('0')).arg("AICTL");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_EXAMPLE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICEX"), 4, 16, QChar('0')).arg("AICEX");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CONTEXT_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCN"), 4, 16, QChar('0')).arg("AICCN");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHE_NAME_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCI"), 4, 16, QChar('0')).arg("AICCI");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHE_EXPIRY_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCE"), 4, 16, QChar('0')).arg("AICCE");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_PROMPT_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICPT"), 4, 16, QChar('0')).arg("AICPT");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHED_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICKT"), 4, 16, QChar('0')).arg("AICKT");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_OUTPUT_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICOT"), 4, 16, QChar('0')).arg("AICOT");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_COST_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCO"), 4, 16, QChar('0')).arg("AICCO");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_RAW_RESPONSE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICRR"), 4, 16, QChar('0')).arg("AICRR");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_LEXICON_ELEMENTS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICLX"), 4, 16, QChar('0')).arg("AICLX");
 }
 
 void M1Env::GraphInit::init_base(){
@@ -7622,11 +7692,104 @@ void M1Env::GraphInit::v_01_to_02(){
 }
 
 /**
+ * @brief graph upgrade from version 2 to version 3
+ */
+void M1Env::GraphInit::v_02_to_03(){
+    // AI chat state: pre-launch (set-up, not started yet)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH, "AI chat: pre-launch");
+    // AI chat state: ongoing conversation
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICON", M1Env::AICHAT_ONGOING_ICON_PATH, "AI chat: ongoing");
+    // AI chat state: closed (cannot be reopened)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICCL", M1Env::AICHAT_CLOSED_ICON_PATH, "AI chat: closed");
+    // AI chat: model name (e.g. gemini-4-carbon)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICMD", nullptr, "AI chat model");
+    // AI chat: system instructions
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICSI", nullptr, "AI chat system instructions");
+    // AI chat: thinking level (minimal/low/medium/high)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICTL", nullptr, "AI chat thinking level");
+    // AI chat: ItemID of the chosen example cycle
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICEX", nullptr, "AI chat example cycle");
+    // AI chat: TEI context package frozen at Start Chat / Refresh Context
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCN", nullptr, "AI chat context snapshot");
+    // AI chat: name of the explicit context cache, if any
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCI", nullptr, "AI chat cache name");
+    // AI chat: expiry time of the explicit context cache (ISO 8601)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCE", nullptr, "AI chat cache expiry");
+    // AI chat: total prompt tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICPT", nullptr, "AI chat prompt tokens");
+    // AI chat: total cached prompt tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICKT", nullptr, "AI chat cached tokens");
+    // AI chat: total output (incl. thinking) tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICOT", nullptr, "AI chat output tokens");
+    // AI chat: total estimated cost (USD)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCO", nullptr, "AI chat cost");
+    // AI chat: raw text of the last response
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICRR", nullptr, "AI chat raw response");
+
+    // creation of "AI Chats Root (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[AICHT]-AI Chats Root (type)> item");
+    M1Store::Item_lv2* l_aicht = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "AI Chats Root (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "AICHT",
+        // icon path
+        M1Env::AICHAT_ICON_PATH);
+    l_aicht->setType("TYPE_");
+    l_aicht->linkTo(M1Store::Item_lv2::getExisting("HOME_"), "BLNGS", nullptr, true);
+
+    // creation of "AI Chat Context Folder"
+    qCDebug(g_cat_silence) << QString("Creating <[AICFL]-AI Chat Context Folder> item");
+    M1Store::Item_lv2* l_aicfl = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "AI Chat Context Folder",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "AICFL",
+        // icon path
+        M1Env::AICHAT_CONTEXT_ICON_PATH);
+    l_aicfl->setType("TYPE_");
+
+    // creation of "Example Cycles (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[CYCEX]-Example Cycles (type)> item");
+    M1Store::Item_lv2* l_cycex = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Example Cycles (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_ICON_TYPE,
+        // mnemonic
+        "CYCEX",
+        // icon path
+        M1Env::AICHAT_EXAMPLE_ICON_PATH);
+    l_cycex->setType("TYPE_");
+    l_cycex->linkTo(l_aicht, "BLNGS", nullptr, true);
+}
+
+/**
+ * @brief graph upgrade from version 3 to version 4
+ */
+void M1Env::GraphInit::v_03_to_04(){
+    // AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICLX", nullptr, "AI chat lexicon elements");
+}
+
+/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
         case 1: v_01_to_02(); break;
+        case 2: v_02_to_03(); break;
+        case 3: v_03_to_04(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7638,4 +7801,516 @@ void M1Env::GraphInit::data_migration_step(unsigned int p_to_version){
     switch(p_to_version){
         default: break;
     }
+}
+
+/**
+ * @brief resets the icon paths of the special items of this file to their source-code values (called at each launch)
+ * @return the number of icon paths changed
+ */
+int M1Env::GraphInit::refresh_icon_paths(){
+    int l_changed = 0;
+    if(M1Store::StorageStatic::setIconPath("OWNS_", M1Env::OWNS_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("BLNGS", M1Env::BLNGS_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("_ISA_", M1Env::ISA_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("_ITO_", M1Env::ITO_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WROTE", M1Env::TEXT_WROTE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WRTBY", M1Env::TEXT_WRITTEN_BY_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EQV_1", M1Env::EQUIVALENT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EQV_2", M1Env::EQUIVALENT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DTSDN", M1Env::DATA_SOURCE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DTSUP", M1Env::DATA_SOURCE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("OCCLX", M1Env::LEXICON_OOCUR_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("OCCLY", M1Env::LEXICON_OOCUR_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("C2OBG", M1Env::TW_SECTION_2_OCC_BEGIN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("O2CBG", M1Env::TW_SECTION_2_OCC_BEGIN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("C2OEN", M1Env::TW_SECTION_2_OCC_END_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("O2CEN", M1Env::TW_SECTION_2_OCC_END_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FOLDR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WFORM", M1Env::WFORM_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("URLNK", M1Env::TEXT_URL_LINK_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AUTO_", M1Env::AUTO_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("OCCUR", M1Env::OCCURRENCE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("OCCIN", M1Env::OCCURRENCE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SLKNM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CHPNM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LFGRM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXVRT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXATL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXSBT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CAPTL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PCTLF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PCTRT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MKPLF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MKPRT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("STPOS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("HLCLR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TRSLW", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DCTRF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TRSLF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WFTRN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WFPOS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WFGRM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXLNG", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEXID", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TETYP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEINA", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TERND", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEPCL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TELNG", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEWHN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEUNT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TETGT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEREF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TELVL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMTMK", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TETAG", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TETBR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TETBC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TERRL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEGRP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TELTP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERFN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERMN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERPN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERNN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERLN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERHN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERTL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERTB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERBN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERDN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERRN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERGN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERAL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MSGLK", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PHNCC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICON", M1Env::AICHAT_ONGOING_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICCL", M1Env::AICHAT_CLOSED_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICMD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICSI", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICTL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICEX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICCN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICCI", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICCE", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICPT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICKT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICOT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICCO", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICRR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICLX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ROOT_", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("HOME_", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TYPE_", M1Env::TYPE_NODE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXWKK", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERSN", M1Env::PERSON_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGN_", M1Env::ORGANIZATION_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CTCID", M1Env::TYPE_NODE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EMLCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PHNCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DCDCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FBKCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SCTCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ISTCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WCTCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LKNCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TWTCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("YTBCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SCKCI", M1Env::CONTACT_ID_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("RLFLD", M1Env::ROLE_FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEXT_", M1Env::TEXT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WORKS", M1Env::WORKS_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("_MSG_", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ME___", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DSTBN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EMAIL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WHTSP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DSCRD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GCHAT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SMS__", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GRATT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GRATV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LEMMA", M1Env::LEMMA_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NLENT", M1Env::ENTITY_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NLPOS", M1Env::POS_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NLTAG", M1Env::TAG_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("STPSC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTVR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTNT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXDIV", M1Env::TEXT_DIV_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTPR", M1Env::TEXT_PARA_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTCK", M1Env::TEXT_CHUNK_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTAB", M1Env::TEXT_TABLE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTRW", M1Env::TEXT_ROW_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTCL", M1Env::TEXT_CELL_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXFIG", M1Env::TEXT_FIGURE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXQTE", M1Env::HL_QUOTE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEIEG", M1Env::HL_QUOTE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXLST", M1Env::TEXT_LIST_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXITM", M1Env::TEXT_ITEM_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LEXEY", M1Env::LEXICON_ENTRY_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LEXFL", M1Env::LEXICON_FOLDR_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("LXSNS", M1Env::LEXICON_SENSE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTST", M1Env::SUBTITLE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTBK", M1Env::BOOK_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXTCH", M1Env::CHAPTER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXSNT", M1Env::SENTENCE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXSLK", M1Env::SLOKA_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHLT", M1Env::HIGHLIGHTER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHLC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHLF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHCF", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHCK", M1Env::HL_CHUNK_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SKFLD", M1Env::SLOKA_FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TXHQT", M1Env::HL_QUOTE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SLKLN", M1Env::TEXT_SLOKA_LINE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("INRIA", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SLTRN", M1Env::TEXT_SLOKA_TRANSLATION_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SLTRL", M1Env::TEXT_SLOKA_TRANSLIT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SLBHS", M1Env::TEXT_SLOKA_BHASHYA_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TRLUN", M1Env::TEXT_WFW_UNIT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("WFFRM", M1Env::TEXT_WFW_FORM_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICHT", M1Env::AICHAT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICFL", M1Env::AICHAT_CONTEXT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CYCEX", M1Env::AICHAT_EXAMPLE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ABBR_", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ABYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ANMCY", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ANANM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ANHUM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ANINN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ANNHM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASPCT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASHAB", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASIMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASITR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASPRF", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASPRG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ASPRS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CASE_", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSABS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSACC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSERG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSNOM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSABE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSBEN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSCAU", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSCMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSCNS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSCOM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSDAT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSDIS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSEQU", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSGEN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSINS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSPAR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSTEM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSTRA", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSVOC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSABL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSADD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSADE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSALL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSDEL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSELA", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSESS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSILL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSINE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSLAT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSLOC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSPER", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSSBE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSSBL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSSPL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSSUB", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSSUP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CSTER", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CTNJY", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CTCMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CTOPR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CTPRD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CLSVT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CLSEX", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CLSIN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DEFIN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DFCOM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DFCNS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DFDEF", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DFIND", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DFSPC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DEGRE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGABS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGAUG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGCMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGDIM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGEQU", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGPOS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DGSUP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DEIXI", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXABV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXBEL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXEVN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXMED", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXNVS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXPRX", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DXRMT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DRXSF", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DRXS1", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("DRXS2", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EVDNT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EVDFH", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EVNFH", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPXTS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPADJ", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPADP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPADV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPAUX", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("CCONJ", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPDET", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EINTJ", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("EPRON", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PROPN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("SCONJ", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FOREI", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FRYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GENDE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GNCOM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GNFEM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GMASC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("GNEUT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MOOD_", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDBEN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDADM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDCND", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDDES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDIMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDITS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDIND", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDINT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDIRR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDJUS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDNEC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDOPT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDPOT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDPRP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDQOT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("MDSUB", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCNLS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN1", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN2", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN3", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN4", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN5", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN6", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN7", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN8", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCBN9", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB10", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB11", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB12", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB13", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB14", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB15", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB16", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB17", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB18", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB19", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB20", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB21", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB22", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCB23", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL1", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL2", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL3", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL4", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL5", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL6", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL7", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL8", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCWL9", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCW10", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCW11", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NCW12", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTMYP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTCRD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTDST", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTFRC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTMLT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTORD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTRNG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTSTS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NUMBE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMCLL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMCNT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NDUAL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMGRP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMGRL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMINV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMBPC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPLUR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMPTN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NSING", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NMTRI", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PERSO", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PRSN0", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PRSN1", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PRSN2", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PRSN3", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PRSN4", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLRTY", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLNEG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLPOS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("POLIT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLELV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLFRM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLHMB", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PLINF", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("POSS_", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PSYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTRNY", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTART", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTDEM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTEMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTEXC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTIND", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTINT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTNEG", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTPRS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTRCP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTREL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("PTTOT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("REFLE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("RFYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("II___", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("IICOM", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("IIVRB", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TENSE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TNFUT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TNIMP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TNPST", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TNPQP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TNPRS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TYPO_", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TYYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFRBR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFCNV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFFIN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFGDV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFGER", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFINF", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFPRT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFSUP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFCAU", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VFVNN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCRBN", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ1", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ2", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ3", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ4", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ5", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ6", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ7", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ8", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VBCJ9", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCJ10", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTRBY", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTAUX", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTCOP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTMOD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTLGH", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VTRQS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("UNDCD", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("__ACT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("__AGT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("__PER", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("__TSL", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VOICE", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCACT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCANT", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCBFC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCCAU", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCDIR", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCINV", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCLFC", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCMID", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCPSS", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("VCRCP", M1Env::FOLDER_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPIIC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPIIV", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPADJ", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPADP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPADV", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPAUX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPCNJ", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPDET", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPIND", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPINT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPNON", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPNUM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPPRT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPPRN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPPPN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPPCT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPSCJ", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPSYM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPVRB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NPXXX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGSE", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGCM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTLRB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTRRB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTOQM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTCQM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTCRM", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGCL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTDOL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTSRP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTAFX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGCC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGCD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGDT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGEX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGFW", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTHYP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGIN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGJJ", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTJJR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTJJS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGLS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGMD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTNIL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGNN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTNNP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTNPP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTNNS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTPDT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTPOS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTPRP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTPR$", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGRB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTRBR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTRBS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGRP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGTO", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGUH", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGVB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTVBD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTVBG", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTVBN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTVBP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTVBZ", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTWDT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGWP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTWP$", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTWRB", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGSP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTADD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTNFP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGGW", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTGXX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTBES", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NTHVS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("NT_SP", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    return l_changed;
 }

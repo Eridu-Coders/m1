@@ -20,11 +20,13 @@ Q_LOGGING_CATEGORY(g_cat_lv0_special_item, "lv0.special_item")
 // --------------------------------------------------------------------------------------------------------
 
 /**
- * @brief Constructor 3 - set all 4 short types at once
- * @param p_0 4 SpecialItemID to be assigned to thes slot
- * @param p_1 4 SpecialItemID to be assigned to thes slot
- * @param p_2 4 SpecialItemID to be assigned to thes slot
- * @param p_3 4 SpecialItemID to be assigned to thes slot
+ * @brief Constructs a Special-mode type with its 4 slots given explicitly.
+ *
+ * Pass G_VOID_SI_ID for unused slots. The owning Item_lv0 must have its TYPE_IS_ITEM_ID flag cleared.
+ * @param p_0 special type for slot 0
+ * @param p_1 special type for slot 1
+ * @param p_2 special type for slot 2
+ * @param p_3 special type for slot 3
  */
 M1Store::ItemType::ItemType(const SpecialItemID p_0, const SpecialItemID p_1, const SpecialItemID p_2, const SpecialItemID p_3) {
     t.m_type_short[0] = p_0;
@@ -36,9 +38,11 @@ M1Store::ItemType::ItemType(const SpecialItemID p_0, const SpecialItemID p_1, co
 }
 
 /**
- * @brief Setter 2 - one of the 4 short type
- * @param p_index the number of the type to set (0 to 3)
- * @param p_id the value
+ * @brief Writes one of the 4 special type slots (Special mode only).
+ *
+ * Use G_VOID_SI_ID to empty a slot. An index of 4 or more triggers an assertion in debug builds.
+ * @param p_index slot to write (0 to 3)
+ * @param p_si_id special type to store in that slot
  */
 void M1Store::ItemType::setSpecialType(const unsigned int p_index, const SpecialItemID p_si_id) {
     M1_FUNC_ENTRY(g_cat_lv0_item_type, QString("setting special type %1 to %2").arg(p_index).arg(p_si_id))
@@ -49,9 +53,11 @@ void M1Store::ItemType::setSpecialType(const unsigned int p_index, const Special
 }
 
 /**
- * @brief getter 2 : One of the 4 short types
- * @param p_index the number of the type to get (0 to 3)
- * @return
+ * @brief Reads one of the 4 special type slots (Special mode only).
+ *
+ * An index of 4 or more triggers an assertion in debug builds.
+ * @param p_index slot to read (0 to 3)
+ * @return the special type in that slot, or G_VOID_SI_ID if the slot is empty
  */
 M1Store::SpecialItemID M1Store::ItemType::getSpecialType(const unsigned int p_index) const {
     M1_FUNC_ENTRY(g_cat_lv0_item_type, QString("getting special type %1 ...").arg(p_index))
@@ -146,7 +152,9 @@ void M1Store::SpecialItem::setAttr(const ItemID p_item_id, const SpecialItemID p
  */
 
 /**
- * @brief low-level debug representation
+ * @brief Raw debug dump showing both interpretations of the 8 bytes.
+ *
+ * Format: `4s[0xAAAA 0xBBBB 0xCCCC 0xDDDD]-id[0x<16 hex digits> <decimal>]`. The mode is unknown at this level, so both readings are shown.
  * @return the debug string
  */
 QString M1Store::ItemType::dbgString() const{
@@ -160,8 +168,13 @@ QString M1Store::ItemType::dbgString() const{
 }
 
 /**
- * @brief Human readable debug string
- * @return
+ * @brief Human-readable debug string, using the mode given by the caller.
+ *
+ * - ItemID mode: `<II text-of-type-vertex>`
+ * - Special mode: `<4SI M0/M1/M2/M3>`, one mnemonic per slot, empty for unused slots
+ *
+ * @param p_is_item_id true to read the type in ItemID mode (normally the owning item's TYPE_IS_ITEM_ID flag)
+ * @return the debug string
  */
 QString M1Store::ItemType::dbgStringHr(bool p_is_item_id) const{
     if(p_is_item_id)

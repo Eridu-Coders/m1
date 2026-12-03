@@ -9,6 +9,11 @@
 
 namespace M1Store{
 
+/** \defgroup LV1 Level 1 Item - Class M1Store::Item_lv1
+ *
+ *  Data Store integrity maintenance level. This level takes care of the archive-logs which are replayed in case of a crash. Some higher level methodes
+ *  are alson taken care of at that level. There are no private members in M1Store::Item_lv1. The data it handles is still the same as M1Store::Item_lv0
+ */
 
 using namespace M1Env;
     /**
@@ -51,7 +56,9 @@ using namespace M1Env;
         void setAutoEdge_lv1(const ItemID p_auto_edge);
         void setFirstEdgeSpecial_lv1(const ItemID p_first_edge_special);
         void setCreationDate_lv1(const QDateTime& p_date);
+        void setCD2Now_lv1();
         void setLastmodDate_lv1(const QDateTime& p_date);
+        void setLMD2Now_lv1();
         void setIncomingEdges_lv1(const ItemCounter p_incoming_edges);
         void setText_lv1(const QString& p_text);
         void setSearchString_lv1(const QString& p_search_string);

@@ -43,6 +43,8 @@ M1Store::Item_lv2* M1Store::TEIInterface::cm_work = nullptr;
 QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_folders;
 QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_entries;
 bool M1Store::TEIInterface::cm_lexicon_only = false;
+M1Store::Item_lv2* M1Store::TEIInterface::cm_append_root = nullptr;
+QStringList M1Store::TEIInterface::cm_errors;
 QStringList M1Store::TEIInterface::cm_warnings;
 std::function<void(double)> M1Store::TEIInterface::cm_progress_callback;
 
@@ -1240,6 +1242,7 @@ void M1Store::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const QSt
  * @return the @xml:id of the text <title>
  */
 QString M1Store::TEIInterface::preScan(const QString& p_file_path){
+    cm_errors.clear();
     QFile l_fin_tei(p_file_path);
     if (!l_fin_tei.open(QIODevice::ReadOnly | QIODevice::Text))
         throw M1Env::M1Exception(QString("Failed to open file for reading: %1").arg(l_fin_tei.errorString()), 1042);
@@ -1339,8 +1342,9 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
     if(l_reader.hasError())
         l_errors.append(QString("XML error line %1: %2").arg(l_reader.lineNumber()).arg(l_reader.errorString()));
 
-    // text identity
-    if(l_text_xml_id.length() == 0)
+    // text identity (not in append mode: the text already exists, see appendToText())
+    if(cm_append_root != nullptr){}
+    else if(l_text_xml_id.length() == 0)
         l_errors.append("the text <title> has no @xml:id");
     else{
         M1Store::Item_lv2* l_texts_type = M1Store::Item_lv2::getExisting(M1Env::TEXT_SIID);
@@ -1354,8 +1358,8 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
 
     // work and its existing lexicon entries
     cm_lexicon_only = l_has_lexicon && !l_has_text;
-    if(l_work_title.length() == 0) l_errors.append("no <monogr>/<title>: unknown work, the lexicon cannot be built");
-    M1Store::Item_lv2* l_work = findWork(l_work_title, l_work_key);
+    if(l_work_title.length() == 0 && cm_append_root == nullptr) l_errors.append("no <monogr>/<title>: unknown work, the lexicon cannot be built");
+    M1Store::Item_lv2* l_work = cm_append_root != nullptr ? nullptr : findWork(l_work_title, l_work_key);
     loadLexicon(l_work, false);
 
     // lexicon-only file: no text node --> it is the senses which carry the @xml:id of the file (see loadLexiconDiv())
@@ -1406,6 +1410,7 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
     cm_warnings.append(l_warnings);
     for(const QString& l_error : l_errors) printf("ERROR: %s\n", l_error.toUtf8().constData());
     fflush(stdout);
+    cm_errors = l_errors;
     if(l_errors.size() > 0)
         throw M1Env::M1Exception(QString("%1: %2 error(s), import aborted").arg(p_file_path).arg(l_errors.size()), 1043);
 

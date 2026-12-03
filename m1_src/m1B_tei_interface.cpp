@@ -40,6 +40,30 @@ void M1Store::TEIInterface::loadTeiGeneric(const QString& p_file_path){
 }
 
 /**
+ * @brief Imports the body of a TEI file under an existing text, in append mode (used for the cycles of AI chats)
+ *
+ * The <div>s of the <body> are added at the bottom of p_text_root, as loadTeiGeneric() would add them under a new text.
+ * The header is not used: no text or work is created, and there is no lexicon, so that a <name> or <term> key makes
+ * preScan() fail ("neither defined in the header nor in the lexicon of the work"). The text identity check of preScan() is
+ * skipped. On failure (M1Exception), errors() holds the problems found and nothing has been written (preScan() runs first).
+ * Call it inside a Transaction.
+ * @param p_file_path the TEI file (a minimal header is enough)
+ * @param p_text_root the existing text receiving the body
+ */
+void M1Store::TEIInterface::appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root){
+    if(!QFile::exists(p_file_path)) throw M1Env::M1Exception(QString("%1 does not exist").arg(p_file_path), 1044);
+    cm_append_root = p_text_root;
+    try{
+        loadTeiInternal(p_file_path);
+    }
+    catch(...){
+        cm_append_root = nullptr;
+        throw;
+    }
+    cm_append_root = nullptr;
+}
+
+/**
  * @brief M1Store::TEIInterface::loadTeiInternal1
  *
  * Slokas (BG)
@@ -791,6 +815,13 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
                     break; // from <author> inner while
                 }
             }
+        }
+        // end of TEI header, append mode (see appendToText()): the body goes under an existing text, no work, no lexicon
+        else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "teiHeader" && cm_append_root != nullptr){
+            cm_text_root = cm_append_root;
+            cm_work = nullptr;
+            loadLexicon(nullptr, false);
+            break; // from <teiHeader> loop
         }
         // end of TEI header
         else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "teiHeader"){

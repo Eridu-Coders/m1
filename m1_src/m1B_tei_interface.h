@@ -194,6 +194,10 @@ private:
     static QMap<QString, M1Store::Item_lv2*> cm_lex_entries;
     /// set by preScan(): the <body> holds only <div type="lexicon"> / <div type="bibliography"> (no text node created)
     static bool cm_lexicon_only;
+    /// append mode of loadTeiInternal() (see appendToText()): existing text receiving the body, nullptr otherwise
+    static M1Store::Item_lv2* cm_append_root;
+    /// errors found by the last preScan() (see errors())
+    static QStringList cm_errors;
     /// Person name fields in canonical order (see readListPersName())
     static const QList<M1Env::SpecialItemID>& persNameFields();
     static int cm_cur_paragraph_number;
@@ -317,6 +321,9 @@ public:
     static void init();
     static void loadTei1(const QString& p_file_path);
     static void loadTeiGeneric(const QString& p_file_path);
+    static void appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root);
+    /// errors of the last import (preScan()) that failed (empty if none)
+    static const QStringList& errors(){return cm_errors;}
     /// warnings of the last loadTeiGeneric() call (also printed on stdout)
     static const QStringList& warnings(){return cm_warnings;}
     /// work of the last loadTeiGeneric() call (nullptr if none)
@@ -333,6 +340,7 @@ public:
         QString m_label;            ///< entry label ("[name/place] Babylon")
     };
     static const QStringList& lexiconCategoryList(){return lexiconCategories();}
+    static QString lexiconFolderLabelOf(const QString& p_category){return lexiconFolderLabel(p_category);}
     static M1Store::Item_lv2* workOf(M1Store::Item_lv2* p_node);
     static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);
     static M1Store::Item_lv2* addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,

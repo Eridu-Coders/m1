@@ -17,6 +17,11 @@ namespace fs = boost::filesystem;
 #include "m1B_lv0_item.h"
 #include "m1B_lv1_item.h"
 
+/** \defgroup STORE Physical storage layer - class M1Store::StorageStatic
+ *
+ *  Handles LMDB and mmap() access
+ */
+
 /**
  * \defgroup UtilKeys Keys for stored in the utilities LMDB tables
  * @ingroup GlobDec
@@ -115,6 +120,9 @@ namespace M1Store{
 
         static void setConstants();
         static void loadIcons();
+    public:
+        static bool setIconPath(const char* p_mnemonic, const char* p_icon_path);
+    private:
         static void initBaseGraph();
         static void upgradeGraph();
         static void runDataMigrations();

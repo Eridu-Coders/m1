@@ -3,6 +3,8 @@
 
 #include "m1A_env.h"
 #include "m1D_main_window.h"
+#include "m1D_aichat_panel.h"
+#include "m1B_aichat.h"
 #include "m1D_tree_display.h"
 #include "m1D_fields_panel.h"
 #include "m1D_rollback_panel.h"
@@ -74,6 +76,7 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     this->setCentralWidget(m_central_widget);
 
     QWidget* l_left_panel = new QWidget(m_central_widget);
+    m_left_panel = l_left_panel;
     QVBoxLayout* l_panel_layout = new QVBoxLayout();
     l_left_panel->setLayout(l_panel_layout);
     m_central_widget->addWidget(l_left_panel);
@@ -174,6 +177,10 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_rollback_panel = new M1UI::RollbackPanel(m_tab_widget);
     m_tab_widget->addTab(m_rollback_panel, "Rollback");
 
+    // AI chats (added to the tabs when an AI chat is selected, see focusedVertex())
+    m_aichat_panel = new M1UI::AIChatPanel(m_tab_widget);
+    m_aichat_panel->hide();
+
     m_menubar = new QMenuBar(this);
     m_menubar->setObjectName("menubar");
     // m_menubar->setGeometry(QRect(0, 0, 800, 20));
@@ -192,6 +199,14 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
                      m_fields_panel, &M1UI::FieldsPanel::setVertex);
     QObject::connect(m_fields_panel, &M1UI::FieldsPanel::fieldsSaved,
                      this, &MainWindow::fieldsSaved);
+    QObject::connect(m_tree_display_left, &M1UI::TreeDisplay::emitFocusedVertex,
+                     this, &MainWindow::focusedVertex);
+    QObject::connect(m_aichat_panel, &M1UI::AIChatPanel::busyChanged, this, &MainWindow::aichatBusy);
+    QObject::connect(m_aichat_panel, &M1UI::AIChatPanel::graphChanged, this, [this](){
+        m_keep_chat_tab = true;
+        refreshTrees();
+        m_keep_chat_tab = false;
+    });
     QObject::connect(l_et_combo, &QComboBox::activated,
                      m_tree_display_left, &M1UI::TreeDisplay::edgeTypeSelected);
     QObject::connect(l_vt_combo, &QComboBox::activated,
@@ -227,6 +242,36 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
 
     setAttribute(Qt::WA_AcceptDrops, false);
     setAttribute(Qt::WA_AcceptDrops, true);
+}
+
+/**
+ * @brief [slot] vertex selected in the left tree: an AI chat --> "AI Chat" tab shown (and made current), anything else
+ * --> tab removed. Nothing changes while the tab awaits an answer, or during a refresh it requested
+ * @param p_vertex the vertex
+ */
+void M1UI::MainWindow::focusedVertex(M1Store::Item_lv2* p_vertex){
+    if(m_aichat_panel->isBusy()) return;
+    const int l_index = m_tab_widget->indexOf(m_aichat_panel);
+    if(M1Store::AIChat::isChat(p_vertex)){
+        m_aichat_panel->setChat(p_vertex);
+        if(l_index < 0) m_tab_widget->addTab(m_aichat_panel, "AI Chat");
+        m_tab_widget->setCurrentWidget(m_aichat_panel);
+    }
+    else if(!m_keep_chat_tab && l_index >= 0){
+        m_aichat_panel->setChat(nullptr);
+        m_tab_widget->removeTab(l_index);
+    }
+}
+
+/**
+ * @brief [slot] the AI Chat tab awaits an answer (or no longer): left tree and other tabs disabled meanwhile
+ * @param p_busy true while waiting
+ */
+void M1UI::MainWindow::aichatBusy(bool p_busy){
+    m_left_panel->setEnabled(!p_busy);
+    for(int i = 0; i < m_tab_widget->count(); i++)
+        if(m_tab_widget->widget(i) != m_aichat_panel) m_tab_widget->setTabEnabled(i, !p_busy);
+    if(p_busy) m_tab_widget->setCurrentWidget(m_aichat_panel);
 }
 
 void M1UI::MainWindow::purge(){

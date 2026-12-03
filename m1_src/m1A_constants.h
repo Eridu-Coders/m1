@@ -191,25 +191,43 @@ namespace M1Env{
     static const char* LEXICON_FOLDR_ICON_PATH = "../m1_src/Icons/Folder_lexicon.svg";          ///<
     static const char* LEXICON_OOCUR_ICON_PATH = "../m1_src/Icons/Lexicon_Occurrence.svg";      ///<
     static const char* LEXICON_SENSE_ICON_PATH = "../m1_src/Icons/Lexicon_sense.svg";           ///< (no specific icon yet)
-
     static const char* SAVE_ICON_PATH = "../m1_src/Icons/save.svg";                             ///<
     static const char* UNDO_ICON_PATH = "../m1_src/Icons/undo.svg";                             ///<
     static const char* SUBTITLE_ICON_PATH = "../m1_src/Icons/subtitle.svg";                     ///<
     static const char* ADD_NAME_ICON_PATH = "../m1_src/Icons/names.svg";                        ///<
     static const char* ADD_TERM_ICON_PATH = "../m1_src/Icons/terms.svg";                        ///<
+    static const char* BACK_ICON_PATH = "../m1_src/Icons/back.svg";                             ///<
+    static const char* HOME_ICON_PATH = "../m1_src/Icons/home.svg";                             ///<
+    static const char* FORWARD_ICON_PATH = "../m1_src/Icons/forward.svg";                       ///<
+
+    // AI chats -- TODO: placeholders (existing icons) until the AI chat icons are provided
+    static const char* AICHAT_ICON_PATH = "../m1_src/Icons/aichat.svg";                         ///< AI Chats root type (AICHT)
+    static const char* AICHAT_CONTEXT_ICON_PATH = "../m1_src/Icons/folder_context.svg";         ///< AI chat context folder (AICFL)
+    static const char* AICHAT_EXAMPLE_ICON_PATH = "../m1_src/Icons/cycle_example.svg";          ///< example cycles (CYCEX)
+    static const char* AICHAT_PRELAUNCH_ICON_PATH = "../m1_src/Icons/aichat_prelaunch.svg";     ///< AI chat state: pre-launch (AICPL)
+    static const char* AICHAT_ONGOING_ICON_PATH = "../m1_src/Icons/aichat_ongoing.svg";         ///< AI chat state: ongoing (AICON)
+    static const char* AICHAT_CLOSED_ICON_PATH = "../m1_src/Icons/aichat_closed.svg";           ///< AI chat state: closed (AICCL)
+
+/**@}*/ //end of IconPaths
+
+    static const bool SKIP_HEAVY_CHECKING = true; ///< true --> skip time-consuming Q_ASSERT in setType() and linkTo()
+
+/**@}*/ //end of GlobDec
+
+/**
+ * ***************************************************************************************************************************
+ * \defgroup Aichat AI CHat interface
+ * @{
+*/
+
     /// URL prefix of the internal links of the HTML view (<prefix>item/<ItemID> --> go to that vertex in the left tree).
     /// An https URL on a reserved, never-resolving host (RFC 2606 .invalid): QtWebEngine does not report clicks on custom
     /// schemes (even registered ones) from a setHtml() page
     static const char* INTERNAL_LINK_HOST = "m1.invalid";
     static const char* INTERNAL_LINK_PREFIX = "https://m1.invalid/";
-    static const char* BACK_ICON_PATH = "../m1_src/Icons/back.svg";                             ///<
-    static const char* HOME_ICON_PATH = "../m1_src/Icons/home.svg";                             ///<
-    static const char* FORWARD_ICON_PATH = "../m1_src/Icons/forward.svg";                       ///<
-/**@}*/ //end of IconPaths
 
-    static const bool SKIP_HEAVY_CHECKING = true; ///< true --> skip time-consuming Q_ASSERT in setType() and linkTo()
+/**@}*/ //end of Aichat
 } // end of M1Env namespace
-/**@}*/ //end of GlobDec
 
 /**
  * ***************************************************************************************************************************
@@ -253,115 +271,4 @@ Q_DECLARE_LOGGING_CATEGORY(g_cat_tmp_debug)             ///< messages to be trig
 
 /**@}*/ //end of DebugLog
 
-/** \defgroup STORE Physical storage layer - class M1Store::StorageStatic
- *
- *  Handles LMDB and mmap() access
- */
-
-/** \defgroup LV0 Level 0 Item - Class M1Store::Item_lv0 and others
- *
- *  Base item instance level. Data as stored in the mmap() areas.
- */
-
-/** \defgroup LV1 Level 1 Item - Class M1Store::Item_lv1
- *
- *  Data Store integrity maintenance level. This level takes care of the archive-logs which are replayed in case of a crash. Some higher level methodes
- *  are alson taken care of at that level. There are no private members in M1Store::Item_lv1. The data it handles is still the same as M1Store::Item_lv0
- */
-
-/** \defgroup LV2 Level 2 Item - Class M1Store::Item_lv2 + Iterastors
- *
- *  Graph manipulation API provided to the rest of the system. There are no private members in M1Store::Item_lv2.
- *  The data it handles is still the same as in M1Store::Item_lv0 and M1Store::Item_lv1 (the 128 byte long union which lives in the mmap() area).
- *
- *  This clas cooperates with M1Store::Storage for the creation of new Items.
- */
-
-/** \mainpage The M1 Project
- * \image html ShankhaChakra.png
- * # Introduction
- *
- * This project, which is still unnamed, aims to create a software suite to help the Vaishnava scholar write _Bhashyas_
- * (commentaries) on ancient texts. Specifically, the goal is to preserve the links inherent in the quotations within
- * each _Bhashya_ while retaining the ease of use of WYSIWIG tools like Microsoft Word and other wordprocessors.
- *
- * At its core is a graph database (NOSQL) which is a natural fit for the graph of quotations inherent in all _Bhashyas_
- * taken as a whole. The interface gives access to the texts both in a graph-structured way (left-hand panel on the
- * screenshot below) and in a WYSIWIG fashion (right-hand panel).
- *
- * \image html m1_Screenshot_01.png
- *
- * # Installation
- *
- * # Naming
- *
- * For the moment, the software goes under the temporary moniker "m1". In due course, a suitable name should be chosen.
- *
- * # Installation
- *
- * ## Prerequisites
- *
- * Linux is strongly recommended as a development platform for m1; Specifically [Ubuntu](https://en.wikipedia.org/wiki/Ubuntu)
- * or its derivatives ([mint](https://en.wikipedia.org/wiki/Linux_Mint), etc.)
- *
- * ### Lmdb
- *
- * [Lmdb](https://en.wikipedia.org/wiki/Lightning_Memory-Mapped_Database) is a widely used key/value dabase library with
- * C++ bindings. On Ubuntu, and Ubuntu-derived, Linux distributions, Lmdb installation is done with:
- * ```
- * sudo apt install liblmdb-dev
- * ```
- * m1 uses Lmdb to store ancillary data and strings. Its main storage space uses the same memory-mapped OS
- * feature as Lmdb, but not Lmdb itself.
- *
- * ### Boost
- *
- * [Boost](https://en.wikipedia.org/wiki/Boost_(C%2B%2B_libraries)) is a widely used general-purpose set of C++
- * libraries. On Ubuntu, and Ubuntu-derived, Linux distributions, Boost installation is done with:
- * ```
- * sudo apt install libboost-all-dev
- * ```
- *
- * ### Qt
- *
- * [Qt](https://en.wikipedia.org/wiki/Qt_(software)) is a widely used GUI library for C++. In fact it is more
- * than just a GUI toolkit and includes an entire development environment complete with several IDE interfaces
- * and even extensions to the C++ language itself (the so-called "[signals and slots](https://en.wikipedia.org/wiki/Signals_and_slots)").
- *
- * Qt has both a paid and an open-source version. The latter can be downloaded from [the company's website](https://www.qt.io/download-open-source).
- *
- * **CAUTION**: Qt's regional mirrors are not always reliable (especially in India), and one of the better ones, from the US or
- * Europe, should sometimes be manually chosen (as a CMD line option passed to the installer).
- * See [this page](https://download.qt.io/static/mirrorlist/mirmon/) or [this one](https://download.qt.io/static/mirrorlist/) for a list of Qt mirrors.
- * ## Source Download
- *
- * As usual with any GitHub repo:
- * ```
- * git clone https://github.com/Eridu-Coders/m1.git
- * ```
- *
- * ## m1 Compilation
- *
- * Load the project (the `CMakeLists.txt` file) into the _Qt Creator_ IDE and launch the compilation from there,
- * in Debug (many runtime messages) or Release mode (faster). In Release mode, the option `-DQT_NO_DEBUG_OUTPUT`
- * in `CMAKE_CXX_FLAGS` should be added to the options list in advanced mode ("Projects" tab of the IDE), to disable the runtime messages.
- *
- * \image html m1_Screenshot_02.png
- *
- * Also, make sure that the build directories are at the same level as `m1_src`, so that the executables can access the
- * icon `svg` files within that directory.
- *
- * Launch the application with the command (in the Debug or Release build directory):
- * ```
- * ./m1 -rpg
- * ```
- *
- * This will load the sample data from the _Baghad Gita_ and Plato's _Republic_. Afterwards, the application can be re-launched without
- * the load process (and therefore without erasing your data) with:
- * ```
- * ./m1
- * ```
- *
- * \image html ShankhaChakra.png
- */
 #endif // M1_CONSTANTS_H

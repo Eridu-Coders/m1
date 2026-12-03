@@ -153,6 +153,38 @@ extern M1Env::SpecialItemID PERS_ALIAS_SIID;
 extern M1Env::SpecialItemID PHONE_MSG_LINKS_SIID;
 // [PHNCC] Phone number country code
 extern M1Env::SpecialItemID PHONE_COUNTRY_CODE_SIID;
+// [AICPL] AI chat state: pre-launch (set-up, not started yet)
+extern M1Env::SpecialItemID AICHAT_PRELAUNCH_SIID;
+// [AICON] AI chat state: ongoing conversation
+extern M1Env::SpecialItemID AICHAT_ONGOING_SIID;
+// [AICCL] AI chat state: closed (cannot be reopened)
+extern M1Env::SpecialItemID AICHAT_CLOSED_SIID;
+// [AICMD] AI chat: model name (e.g. gemini-4-carbon)
+extern M1Env::SpecialItemID AICHAT_MODEL_SIID;
+// [AICSI] AI chat: system instructions
+extern M1Env::SpecialItemID AICHAT_INSTRUCTIONS_SIID;
+// [AICTL] AI chat: thinking level (minimal/low/medium/high)
+extern M1Env::SpecialItemID AICHAT_THINKING_SIID;
+// [AICEX] AI chat: ItemID of the chosen example cycle
+extern M1Env::SpecialItemID AICHAT_EXAMPLE_SIID;
+// [AICCN] AI chat: TEI context package frozen at Start Chat / Refresh Context
+extern M1Env::SpecialItemID AICHAT_CONTEXT_SIID;
+// [AICCI] AI chat: name of the explicit context cache, if any
+extern M1Env::SpecialItemID AICHAT_CACHE_NAME_SIID;
+// [AICCE] AI chat: expiry time of the explicit context cache (ISO 8601)
+extern M1Env::SpecialItemID AICHAT_CACHE_EXPIRY_SIID;
+// [AICPT] AI chat: total prompt tokens
+extern M1Env::SpecialItemID AICHAT_PROMPT_TOKENS_SIID;
+// [AICKT] AI chat: total cached prompt tokens
+extern M1Env::SpecialItemID AICHAT_CACHED_TOKENS_SIID;
+// [AICOT] AI chat: total output (incl. thinking) tokens
+extern M1Env::SpecialItemID AICHAT_OUTPUT_TOKENS_SIID;
+// [AICCO] AI chat: total estimated cost (USD)
+extern M1Env::SpecialItemID AICHAT_COST_SIID;
+// [AICRR] AI chat: raw text of the last response
+extern M1Env::SpecialItemID AICHAT_RAW_RESPONSE_SIID;
+// [AICLX] AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
+extern M1Env::SpecialItemID AICHAT_LEXICON_ELEMENTS_SIID;
 
 // [ROOT_] Special Vertex ID of "Global graph root"
 extern M1Env::SpecialItemID ROOT_SIID;
@@ -296,6 +328,12 @@ extern M1Env::SpecialItemID TEXT_SLOKA_BHASHYA_SIID;
 extern M1Env::SpecialItemID TEXT_WFW_UNIT_SIID;
 // [WFFRM] Special Vertex ID of "WfW Form (type)"
 extern M1Env::SpecialItemID TEXT_WFW_FORM_SIID;
+// [AICHT] Special Vertex ID of "AI Chats Root (type)"
+extern M1Env::SpecialItemID AICHAT_SIID;
+// [AICFL] Special Vertex ID of "AI Chat Context Folder"
+extern M1Env::SpecialItemID AICHAT_CONTEXT_FLDR_SIID;
+// [CYCEX] Special Vertex ID of "Example Cycles (type)"
+extern M1Env::SpecialItemID AICHAT_EXAMPLE_CYCLE_SIID;
 // [ABBR_] Special Vertex ID of "Abbreviation"
 extern M1Env::SpecialItemID ABBR__SIID;
 // [ANMCY] Special Vertex ID of "Animacy"
@@ -515,7 +553,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 2;
+    const unsigned int GRAPH_LATEST_VERSION = 4;
 
     class GraphInit{
         public:
@@ -523,7 +561,10 @@ extern M1Env::SpecialItemID NT_SP_SIID;
             static void dbg_dump_pseudo_constants();
             static void init_base();
             static void v_01_to_02();
+            static void v_02_to_03();
+            static void v_03_to_04();
             static void upgrade_step(unsigned int p_from_version);
+            static int refresh_icon_paths();
             static void data_migration_step(unsigned int p_to_version);
             static QList<M1Env::SpecialItemID> cm_gram_attr_list; 
     };
