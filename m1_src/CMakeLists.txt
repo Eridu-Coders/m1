@@ -74,6 +74,7 @@ set(PROJECT_SOURCES
         m1B_gemini.h
         m1B_gemini.cpp
         m1D_edit_panel.h
+        m1D_web_page.h
         m1C_interp_aichat.h
         m1C_interp_aichat.cpp
         m1C_interp_aichat_widgets.h

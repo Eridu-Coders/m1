@@ -44,6 +44,8 @@ QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_lex_folders;
 QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_lex_entries;
 bool M1MidPlane::TEIInterface::cm_lexicon_only = false;
 M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_append_root = nullptr;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_append_entries;
+QStringList M1MidPlane::TEIInterface::cm_pending_work_authors;
 QStringList M1MidPlane::TEIInterface::cm_errors;
 QStringList M1MidPlane::TEIInterface::cm_warnings;
 std::function<void(double)> M1MidPlane::TEIInterface::cm_progress_callback;
@@ -869,8 +871,9 @@ void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p
  * @brief Connect the text root to the work it belongs to (from the header <monogr>): text --Belongs to--> work
  *
  * The work (type WORKS, label = title, TEXID = @xml:id of the <title>) is looked up among the existing works (see
- * findWork()). If it does not exist, it is created and linked to its author(s) if their Person node already exists
- * (work --Written by--> Person, see getPersonForAuthor()); an existing work is left as is.
+ * findWork()). If it does not exist, it is created and linked to its author(s) whose Person node already exists
+ * (work --Written by--> Person, see getPersonForAuthor()); the others are linked at the end of the import if the body
+ * created their Person (cm_pending_work_authors). An existing work is left as is.
  *
  * @param p_text the text root node
  * @param p_title work title
@@ -891,6 +894,8 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::linkTextToWork(M1Store::Item_lv2* p
             M1Store::Item_lv2* l_person = getPersonForAuthor(l_author.first);
             if(l_person != nullptr)
                 l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+            // Person created later by the body of this file, if at all (see the end of loadTeiInternal())
+            else if(l_author.first.length() > 0) cm_pending_work_authors.append(l_author.first);
         }
         qCDebug(g_cat_tei).noquote() << QString("New work [%1] %2").arg(p_key).arg(p_title);
     }
@@ -1394,6 +1399,9 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
         else if(l_category.length() == 0 && !cm_lex_entries.contains(l_key)){
             if(l_tag == "author")
                 l_warnings.append(QString("line %1: <author> key [%2] is not in <listPerson>: no lexicon entry").arg(l_line).arg(l_key));
+            else if(cm_append_root != nullptr)
+                l_errors.append(QString("line %1: <%2> key [%3] is not one of the lexicon keys that may be used here")
+                                    .arg(l_line).arg(l_tag).arg(l_key));
             else
                 l_errors.append(QString("line %1: <%2> key [%3] is neither defined in the header nor in the lexicon of the work")
                                     .arg(l_line).arg(l_tag).arg(l_key));
@@ -1430,7 +1438,11 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
 void M1MidPlane::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders){
     cm_lex_folders.clear();
     cm_lex_entries.clear();
-    if(p_work == nullptr) return;
+    if(p_work == nullptr){
+        // append mode: no work, only the known entries of appendToText() (no folder: no entry can be created)
+        if(cm_append_root != nullptr) cm_lex_entries = cm_append_entries;
+        return;
+    }
 
     auto l_owns_lexfl = [](M1Store::Item_lv2* p_item){
         for(M1Store::Item_lv2_iterator l_it = p_item->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
@@ -1520,7 +1532,14 @@ bool M1MidPlane::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
  */
 M1Store::Item_lv2* M1MidPlane::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
                                                             const QString& p_default_category){
-    if(p_key.length() == 0 || cm_work == nullptr) return nullptr;
+    if(p_key.length() == 0) return nullptr;
+    // no work (append mode): only an occurrence of a known entry (see appendToText()), which is left as it is
+    if(cm_work == nullptr){
+        M1Store::Item_lv2* l_known = cm_lex_entries.value(p_key, nullptr);
+        if(l_known != nullptr)
+            l_known->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+        return l_known;
+    }
 
     QString l_category = cm_header_category.value(p_key);
     if(l_category.isEmpty()) l_category = p_default_category;
@@ -1647,7 +1666,8 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_
  * @param p_text text of the current occurrence
  */
 void M1MidPlane::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text){
-    if(isPersonEntry(p_entry)) return;
+    // append mode: the known entries belong to other texts, they are left as they are
+    if(cm_append_root != nullptr || isPersonEntry(p_entry)) return;
     QString l_text = p_text.simplified();
     QString l_label = QString(p_entry->text());
     QString l_prefix = l_label.left(l_label.indexOf(']') + 1);

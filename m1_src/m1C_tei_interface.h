@@ -200,6 +200,11 @@ private:
     static bool cm_lexicon_only;
     /// append mode of loadTeiInternal() (see appendToText()): existing text receiving the body, nullptr otherwise
     static M1Store::Item_lv2* cm_append_root;
+    /// append mode: existing lexicon entries (of any work) that <name>/<term> keys may refer to, by key (see appendToText())
+    static QMap<QString, M1Store::Item_lv2*> cm_append_entries;
+    /// keys of the <monogr>/<author>s of a work created by the current import whose Person did not exist yet: linked at
+    /// the end of the import, if the body created it (see linkTextToWork())
+    static QStringList cm_pending_work_authors;
     /// errors found by the last preScan() (see errors())
     static QStringList cm_errors;
     /// Person name fields in canonical order (see readListPersName())
@@ -325,7 +330,8 @@ public:
     static void init();
     static void loadTei1(const QString& p_file_path);
     static void loadTeiGeneric(const QString& p_file_path);
-    static void appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root);
+    static void appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root,
+                             const QMap<QString, M1Store::Item_lv2*>& p_known_entries = QMap<QString, M1Store::Item_lv2*>());
     /// errors of the last import (preScan()) that failed (empty if none)
     static const QStringList& errors(){return cm_errors;}
     /// warnings of the last loadTeiGeneric() call (also printed on stdout)

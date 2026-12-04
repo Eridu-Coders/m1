@@ -43,24 +43,30 @@ void M1MidPlane::TEIInterface::loadTeiGeneric(const QString& p_file_path){
  * @brief Imports the body of a TEI file under an existing text, in append mode (used for the cycles of AI chats)
  *
  * The <div>s of the <body> are added at the bottom of p_text_root, as loadTeiGeneric() would add them under a new text.
- * The header is not used: no text or work is created, and there is no lexicon, so that a <name> or <term> key makes
- * preScan() fail ("neither defined in the header nor in the lexicon of the work"). The text identity check of preScan() is
- * skipped. On failure (M1Exception), errors() holds the problems found and nothing has been written (preScan() runs first).
+ * The header is not used: no text or work is created, and no lexicon entry either. The only keys a <name> or <term> may
+ * hold are those of p_known_entries: each occurrence is linked to its entry (OCCLX/OCCLY), the entry itself is left as it
+ * is (label, language). Any other key makes preScan() fail. The text identity check of preScan() is skipped. On failure
+ * (M1Exception), errors() holds the problems found and nothing has been written (preScan() runs first).
  * Call it inside a Transaction.
  * @param p_file_path the TEI file (a minimal header is enough)
  * @param p_text_root the existing text receiving the body
+ * @param p_known_entries existing lexicon entries (of any work) the keys may refer to, by key
  */
-void M1MidPlane::TEIInterface::appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root){
+void M1MidPlane::TEIInterface::appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root,
+                                            const QMap<QString, M1Store::Item_lv2*>& p_known_entries){
     if(!QFile::exists(p_file_path)) throw M1Env::M1Exception(QString("%1 does not exist").arg(p_file_path), 1044);
     cm_append_root = p_text_root;
+    cm_append_entries = p_known_entries;
     try{
         loadTeiInternal(p_file_path);
     }
     catch(...){
         cm_append_root = nullptr;
+        cm_append_entries.clear();
         throw;
     }
     cm_append_root = nullptr;
+    cm_append_entries.clear();
 }
 
 /**
@@ -681,6 +687,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
     cm_last_created = nullptr;
     cm_text_root = nullptr;
     cm_work = nullptr;
+    cm_pending_work_authors.clear();
     // read-only checks + header lists (<listPerson>, other lists --> lexicon categories). Throws if the file cannot be imported
     QString l_text_xml_id = preScan(p_file_path);
     // quotation marks of the inline <quote>s (imported as <q>) to be stripped, by text run
@@ -1345,7 +1352,14 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
         }
     }
 
-    //std::_Exit(0);
+    // authors of a new work whose Person was only created by the body (see linkTextToWork())
+    if(cm_work != nullptr)
+        for(const QString& l_key : std::as_const(cm_pending_work_authors)){
+            M1Store::Item_lv2* l_person = getPersonForAuthor(l_key);
+            if(l_person != nullptr)
+                cm_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+        }
+    cm_pending_work_authors.clear();
 }
 
 // if(l_tt_interp != QXmlStreamReader::Characters) throw M1Env::M1Exception("<interp type=morphology> not followed by Characters", 1018);

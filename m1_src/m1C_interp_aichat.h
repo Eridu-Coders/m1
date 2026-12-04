@@ -62,8 +62,9 @@ public:
     static void cycleParts(const M1Store::Item_lv2* p_cycle, QString& p_question, QString& p_answer);
     static QString questionToTei(const QString& p_question);
     static const QMap<QString, QStringList>& answerWhitelist();
-    static bool checkAnswerFragment(const QString& p_answer_xml, QStringList& p_errors);
-    static QString outputRules();
+    static bool checkAnswerFragment(const QString& p_answer_xml, QStringList& p_errors, const QSet<QString>& p_keys = QSet<QString>());
+    static QString outputRules(const bool p_with_keys);
+    static QStringList lexiconKeys(const QString& p_context);
     static QString repairRequest(const QString& p_answer_xml, const QStringList& p_errors);
     static QString extractAnswer(const QString& p_reply);
     static bool isExampleCycle(const M1Store::Item_lv2* p_div);
@@ -81,6 +82,7 @@ public:
 
     // life cycle
     State state() const {return stateOf(m_myself);}
+    QString model() const;
     void startChat();
     void closeChat();
 
@@ -96,13 +98,16 @@ public:
 
     // requests
     QString systemPrompt();
-    QString relayRequest(const QString& p_question);
     QList<QPair<QString, QString>> requestTurns(const QString& p_question) const;
     void addUsage(const qint64 p_prompt, const qint64 p_cached, const qint64 p_output, const double p_cost);
+    void countTokens();
+    QString tokenCountText(const qint64 p_tokens) const;
+    static QString cacheShare(const qint64 p_prompt, const qint64 p_cached);
 
     // context (snapshot in the AICCN field)
     int refreshContext(QStringList& p_warnings);
     QString context();
+    QMap<QString, M1Store::Item_lv2*> contextLexicon();
 
     // request in progress (Gemini backend)
     static const QStringList& models(){return cm_models;}
@@ -123,6 +128,8 @@ signals:
     void cycleImported();
     /// the model list of the API has arrived (see models())
     void modelsChanged();
+    /// result of countTokens(): prompt tokens of the next request (-1 on failure, with the reason in p_error)
+    void tokensCounted(qint64 p_tokens, const QString& p_error);
 private:
     /// models listed by the API (empty until listed, or if listing failed), shared by all chats
     static QStringList cm_models;
@@ -169,6 +176,7 @@ public:
     QList<M1Store::Item_lv2*> contextElements() const;
     QString buildContext(QStringList& p_warnings) const;
     QSet<unsigned long long> lexiconElements() const;
+    QList<M1Store::Item_lv2*> lexiconEntries() const;
     void setLexiconElement(const M1Store::Item_lv2* p_element, const bool p_lexicon);
 private:
     QPointer<AIChatContextWidget> m_widget;     ///< edit widget (created by get_edit_widget())

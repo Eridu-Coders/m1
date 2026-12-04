@@ -17,6 +17,7 @@ class QLabel;
 class QComboBox;
 class QPushButton;
 class QWebEngineView;
+class QUrl;
 
 namespace M1Store{ class Item_lv2; }
 
@@ -101,6 +102,9 @@ private:
     void refreshContext();
     void closeChat();
     void cycleImported();
+    void countTokens();
+    void internalLink(const QUrl& p_url);
+    void tokensCounted(qint64 p_tokens, const QString& p_error);
 
     AIChatInterp* m_interp;                 ///< the chat's Interp (nullptr once detached)
     bool m_filling = false;                 ///< widgets being filled: their change signals are ignored
@@ -113,6 +117,8 @@ private:
     QComboBox* m_model;
     QComboBox* m_thinking;
     QComboBox* m_example;
+    QLabel* m_token_count;
+    QPushButton* m_count_pre;
     // ongoing
     QLabel* m_ongoing_title;
     QPlainTextEdit* m_prompt;
@@ -123,40 +129,10 @@ private:
     QLabel* m_usage;
     QPushButton* m_refresh_ctx;
     QPushButton* m_close;
+    QPushButton* m_count;
     // closed
     QLabel* m_closed_label;
     QWebEngineView* m_closed_view;
-};
-
-/**
- * @brief Manual relay of one conversation cycle of an ongoing AI chat, through the clipboard (build/test phase only:
- * stands in for the Gemini backend; chosen with the "Manual relay" pseudo-model)
- *
- * The user types the question, copies the request (AIChatInterp::relayRequest()) and pastes it into a new chatbot
- * conversation, then pastes the reply back and imports it (AIChatInterp::importCycle()). Invalid answer: the first time,
- * a repair request (AIChatInterp::repairRequest()) is put on the clipboard; after that, the answer is corrected by hand
- * and its import must be confirmed.
- */
-class AIChatRelayDialog : public QDialog{
-    Q_OBJECT
-public:
-    AIChatRelayDialog(AIChatInterp* p_interp, QWidget* p_parent = nullptr, const QString& p_question = QString());
-    /// the cycle created by the import (nullptr until an answer has been imported)
-    M1Store::Item_lv2* newCycle() const{return m_new_cycle;}
-private:
-    void copyRequest();
-    void importAnswer();
-    void setStatus(const QString& p_text, const bool p_error = false);
-
-    AIChatInterp* m_interp;                         ///< the chat's Interp
-    M1Store::Item_lv2* m_new_cycle = nullptr;       ///< the imported cycle
-    int m_failures = 0;                             ///< failed imports of this cycle (0: none, 1: repair requested, 2+: manual correction)
-    QString m_sent_question;                        ///< the question of the copied request (frozen once copied)
-    QPlainTextEdit* m_question;                     ///< question (plain text)
-    QPlainTextEdit* m_answer;                       ///< reply as pasted
-    QLabel* m_status;                               ///< instructions / outcome
-    QPlainTextEdit* m_errors;                       ///< problems found in the last answer
-    QPushButton* m_import_button;                   ///< "Import Answer"
 };
 
 } // namespace M1MidPlane

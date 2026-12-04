@@ -18,7 +18,6 @@ Q_LOGGING_CATEGORY(g_cat_gemini, "store.gemini")
 
 static const char* GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/";
 
-const char* M1Store::GeminiBackend::MANUAL_RELAY_MODEL = "Manual relay (clipboard)";
 
 /**
  * @brief The thinking levels offered (generationConfig.thinkingConfig.thinkingLevel)
@@ -33,20 +32,28 @@ const QStringList& M1Store::GeminiBackend::thinkingLevels(){
  * @brief The settings file m1_settings.ini in the storage root (STORE_DATA_PATH). Missing keys are written with their
  * default values on first use, so that the file shows everything that can be set
  *
- * [gemini] api_key, default_model, timeout_seconds, prices in dollars per million tokens: price_input, price_cached,
- * price_output (prompts up to 200k tokens) and price_input_long, price_cached_long, price_output_long (above)
+ * - [gemini] api_key, default_model, timeout_seconds
+ * - prices, in dollars per million tokens, one section per model, [price_<model>] (e.g. [price_gemini-4-carbon]), with
+ *   [price_default] for the models that have none: input, cached, output (thinking included) and, only for the models
+ *   whose price is higher above LONG_PROMPT_TOKENS prompt tokens, input_long, cached_long, output_long (see prices())
+ *
+ * The global prices of the first versions (gemini/price_input, ...) are removed.
  * @return the settings
  */
 QSettings& M1Store::GeminiBackend::settings(){
     static QSettings* ls_settings = nullptr;
     if(ls_settings == nullptr){
         ls_settings = new QSettings(QDir(M1Env::STORE_DATA_PATH).filePath("m1_settings.ini"), QSettings::IniFormat);
+        // gemini-4-carbon prices: Google pricing page, December 2026 (no long-context prices)
         const QList<QPair<const char*, QVariant>> l_defaults = {
             {"gemini/api_key", QString()}, {"gemini/default_model", "gemini-4-carbon"}, {"gemini/timeout_seconds", 600},
-            {"gemini/price_input", 2.0}, {"gemini/price_cached", 0.2}, {"gemini/price_output", 12.0},
-            {"gemini/price_input_long", 4.0}, {"gemini/price_cached_long", 0.4}, {"gemini/price_output_long", 18.0}};
+            {"price_gemini-4-carbon/input", 4.0}, {"price_gemini-4-carbon/cached", 0.2}, {"price_gemini-4-carbon/output", 20.0},
+            {"price_default/input", 4.0}, {"price_default/cached", 0.2}, {"price_default/output", 20.0}};
         for(const auto& l_pair : l_defaults)
             if(!ls_settings->contains(l_pair.first)) ls_settings->setValue(l_pair.first, l_pair.second);
+        for(const char* l_old : {"gemini/price_input", "gemini/price_cached", "gemini/price_output",
+                                 "gemini/price_input_long", "gemini/price_cached_long", "gemini/price_output_long"})
+            ls_settings->remove(l_old);
         ls_settings->sync();
     }
     return *ls_settings;
@@ -59,17 +66,36 @@ QString M1Store::GeminiBackend::apiKey(){return settings().value("gemini/api_key
 int M1Store::GeminiBackend::timeoutSeconds(){return std::max(30, settings().value("gemini/timeout_seconds", 600).toInt());}
 
 /**
- * @brief Cost estimate of a request from its token counts and the prices of the settings file (long-context prices
- * above 200k prompt tokens)
+ * @brief The prices of a model: its [price_<model>] section of the settings file if it has one, [price_default] otherwise
+ * @param p_model the model name
+ * @return the prices (long-context prices < 0 if the section has none)
+ */
+M1Store::GeminiBackend::Prices M1Store::GeminiBackend::prices(const QString& p_model){
+    QSettings& l_s = settings();
+    const QString l_group = l_s.contains(QString("price_%1/input").arg(p_model)) ? QString("price_%1").arg(p_model) : QString("price_default");
+    Prices l_ret;
+    l_ret.m_input = l_s.value(l_group + "/input", 0.0).toDouble();
+    l_ret.m_cached = l_s.value(l_group + "/cached", 0.0).toDouble();
+    l_ret.m_output = l_s.value(l_group + "/output", 0.0).toDouble();
+    l_ret.m_input_long = l_s.value(l_group + "/input_long", -1.0).toDouble();
+    l_ret.m_cached_long = l_s.value(l_group + "/cached_long", -1.0).toDouble();
+    l_ret.m_output_long = l_s.value(l_group + "/output_long", -1.0).toDouble();
+    return l_ret;
+}
+
+/**
+ * @brief Cost estimate of a request from its token counts and the prices of its model (see prices()); the long-context
+ * prices apply above LONG_PROMPT_TOKENS prompt tokens, if the model has some
+ * @param p_model the model name
  * @param p_usage the token counts
  * @return the cost, in dollars
  */
-double M1Store::GeminiBackend::cost(const Usage& p_usage){
-    const bool l_long = p_usage.m_prompt > 200000;
-    QSettings& l_s = settings();
-    const double l_in = l_s.value(l_long ? "gemini/price_input_long" : "gemini/price_input").toDouble();
-    const double l_cached = l_s.value(l_long ? "gemini/price_cached_long" : "gemini/price_cached").toDouble();
-    const double l_out = l_s.value(l_long ? "gemini/price_output_long" : "gemini/price_output").toDouble();
+double M1Store::GeminiBackend::cost(const QString& p_model, const Usage& p_usage){
+    const Prices l_p = prices(p_model);
+    const bool l_long = p_usage.m_prompt > LONG_PROMPT_TOKENS;
+    const double l_in = (l_long && l_p.m_input_long >= 0) ? l_p.m_input_long : l_p.m_input;
+    const double l_cached = (l_long && l_p.m_cached_long >= 0) ? l_p.m_cached_long : l_p.m_cached;
+    const double l_out = (l_long && l_p.m_output_long >= 0) ? l_p.m_output_long : l_p.m_output;
     return ((p_usage.m_prompt - p_usage.m_cached) * l_in + p_usage.m_cached * l_cached +
             (p_usage.m_output + p_usage.m_thoughts) * l_out) / 1e6;
 }
@@ -120,6 +146,80 @@ void M1Store::GeminiBackend::listModels(){
 }
 
 /**
+ * @brief The body of a generateContent request. The API builds the prompt from it in a fixed order (generation config,
+ * system part, then the turns in order), so that the implicit cache applies as long as these do not change
+ * @param p_thinking_level thinking level ("" --> model default)
+ * @param p_system system instruction
+ * @param p_turns conversation, (role, text) pairs with role = "user" or "model"
+ * @return the body
+ */
+QJsonObject M1Store::GeminiBackend::requestBody(const QString& p_thinking_level, const QString& p_system,
+                                                const QList<QPair<QString, QString>>& p_turns){
+    QJsonArray l_contents;
+    for(const auto& l_turn : p_turns)
+        l_contents.append(QJsonObject{{"role", l_turn.first}, {"parts", QJsonArray{QJsonObject{{"text", l_turn.second}}}}});
+    QJsonObject l_body{{"systemInstruction", QJsonObject{{"parts", QJsonArray{QJsonObject{{"text", p_system}}}}}},
+                       {"contents", l_contents}};
+    if(p_thinking_level.length() > 0)
+        l_body["generationConfig"] = QJsonObject{{"thinkingConfig", QJsonObject{{"thinkingLevel", p_thinking_level}}}};
+    return l_body;
+}
+
+/**
+ * @brief Counts the prompt tokens of a request (countTokens, free). Result through tokensCounted()
+ *
+ * The request is counted as a whole (generateContentRequest: system part included). Should the API refuse that form,
+ * the count is made again with the system part as a first user turn (same text, nearly the same count).
+ * @param p_model model name (without "models/")
+ * @param p_system system instruction
+ * @param p_turns conversation, (role, text) pairs (at least one)
+ */
+void M1Store::GeminiBackend::countTokens(const QString& p_model, const QString& p_system, const QList<QPair<QString, QString>>& p_turns){
+    if(apiKey().isEmpty()){
+        emit tokensCounted(-1, QString("no Gemini API key: set gemini/api_key in %1").arg(settings().fileName()));
+        return;
+    }
+    QJsonObject l_request = requestBody(QString(), p_system, p_turns);
+    l_request["model"] = "models/" + p_model;
+    QList<QPair<QString, QString>> l_turns = p_turns;
+    l_turns.prepend({"user", p_system});
+    QJsonObject l_fallback = requestBody(QString(), QString(), l_turns);
+    l_fallback.remove("systemInstruction");
+    l_fallback.remove("generationConfig");
+    postCount(p_model, QJsonObject{{"generateContentRequest", l_request}}, l_fallback);
+}
+
+/**
+ * @brief Posts a countTokens request
+ * @param p_model model name
+ * @param p_body the body
+ * @param p_fallback_body body to try if this one is refused (HTTP 400), empty object --> none
+ */
+void M1Store::GeminiBackend::postCount(const QString& p_model, const QJsonObject& p_body, const QJsonObject& p_fallback_body){
+    QNetworkRequest l_request(QUrl(QString(GEMINI_BASE_URL) + "models/" + p_model + ":countTokens"));
+    l_request.setRawHeader("x-goog-api-key", apiKey().toUtf8());
+    l_request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    l_request.setTransferTimeout(60000);
+    QNetworkReply* l_reply = m_nam->post(l_request, QJsonDocument(p_body).toJson(QJsonDocument::Compact));
+    connect(l_reply, &QNetworkReply::finished, this, [this, l_reply, p_model, p_fallback_body](){
+        l_reply->deleteLater();
+        const int l_status = l_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QJsonObject l_obj = QJsonDocument::fromJson(l_reply->readAll()).object();
+        if(l_status == 200 && l_reply->error() == QNetworkReply::NoError && l_obj.contains("totalTokens")){
+            emit tokensCounted(l_obj.value("totalTokens").toInteger(), QString());
+            return;
+        }
+        const QString l_message = l_obj.value("error").toObject().value("message").toString();
+        qCDebug(g_cat_gemini) << "countTokens failed:" << l_status << l_message;
+        if(l_status == 400 && !p_fallback_body.isEmpty()){
+            postCount(p_model, p_fallback_body, QJsonObject());
+            return;
+        }
+        emit tokensCounted(-1, QString("HTTP %1: %2").arg(l_status).arg(l_message.length() > 0 ? l_message : l_reply->errorString()));
+    });
+}
+
+/**
  * @brief Sends a streamed generateContent request. Results through progress(), then finished() or failed()
  * @param p_model model name (without "models/")
  * @param p_thinking_level thinking level ("" --> model default)
@@ -136,13 +236,7 @@ void M1Store::GeminiBackend::generate(const QString& p_model, const QString& p_t
         emit failed(QString("no Gemini API key: set gemini/api_key in %1").arg(settings().fileName()));
         return;
     }
-    QJsonArray l_contents;
-    for(const auto& l_turn : p_turns)
-        l_contents.append(QJsonObject{{"role", l_turn.first}, {"parts", QJsonArray{QJsonObject{{"text", l_turn.second}}}}});
-    QJsonObject l_body{{"systemInstruction", QJsonObject{{"parts", QJsonArray{QJsonObject{{"text", p_system}}}}}},
-                       {"contents", l_contents}};
-    if(p_thinking_level.length() > 0)
-        l_body["generationConfig"] = QJsonObject{{"thinkingConfig", QJsonObject{{"thinkingLevel", p_thinking_level}}}};
+    const QJsonObject l_body = requestBody(p_thinking_level, p_system, p_turns);
 
     QNetworkRequest l_request(QUrl(QString(GEMINI_BASE_URL) + "models/" + p_model + ":streamGenerateContent?alt=sse"));
     l_request.setRawHeader("x-goog-api-key", apiKey().toUtf8());

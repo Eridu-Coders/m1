@@ -5,6 +5,8 @@
 #include "m1B_lv2_item.h"
 #include "m1B_lv2_iterators.h"
 #include "m1B_graph_init.h"
+#include "m1D_web_page.h"
+#include "m1D_main_window.h"
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -20,8 +22,6 @@
 #include <QDialog>
 #include <QWebEngineView>
 #include <QSettings>
-#include <QClipboard>
-#include <QGuiApplication>
 
 using M1Store::Item_lv2;
 
@@ -181,6 +181,7 @@ M1MidPlane::AIChatPanel::AIChatPanel(AIChatInterp* p_interp, QWidget* p_parent) 
     connect(m_interp, &AIChatInterp::statusChanged, m_status, &QLabel::setText);
     connect(m_interp, &AIChatInterp::usageChanged, this, [this](){m_usage->setText(usageText());});
     connect(m_interp, &AIChatInterp::cycleImported, this, &AIChatPanel::cycleImported);
+    connect(m_interp, &AIChatInterp::tokensCounted, this, &AIChatPanel::tokensCounted);
     connect(m_interp, &AIChatInterp::modelsChanged, this, [this](){
         if(m_interp->state() != AIChatInterp::State::PreLaunch) return;
         m_filling = true;
@@ -227,8 +228,18 @@ QWidget* M1MidPlane::AIChatPanel::buildPreLaunchPage(){
     l_form->addRow("Example cycle:", m_example);
     l_layout->addLayout(l_form);
 
+    m_token_count = new QLabel(l_page);
+    m_token_count->setWordWrap(true);
+    l_layout->addWidget(m_token_count);
+
+    QHBoxLayout* l_buttons = new QHBoxLayout();
+    l_buttons->addStretch(1);
+    m_count_pre = new QPushButton("Count Tokens", l_page);
+    m_count_pre->setToolTip("Size and cost of the prompt (instructions, rules, example, context), counted by the API (free)");
+    l_buttons->addWidget(m_count_pre);
     QPushButton* l_start = new QPushButton("Start Chat", l_page);
-    l_layout->addWidget(l_start, 0, Qt::AlignRight);
+    l_buttons->addWidget(l_start);
+    l_layout->addLayout(l_buttons);
 
     connect(l_reset, &QPushButton::clicked, this, [this](){m_instructions->setPlainText(AIChatInterp::defaultInstructions());});
     connect(m_model, &QComboBox::activated, this, [this](){
@@ -238,6 +249,7 @@ QWidget* M1MidPlane::AIChatPanel::buildPreLaunchPage(){
     connect(m_thinking, &QComboBox::activated, this, [this](){saveField(m_thinking->currentText(), M1Env::AICHAT_THINKING_SIID, "thinking level");});
     connect(m_example, &QComboBox::activated, this, [this](){saveField(m_example->currentData().toString(), M1Env::AICHAT_EXAMPLE_SIID, "example cycle");});
     connect(l_start, &QPushButton::clicked, this, &AIChatPanel::startChat);
+    connect(m_count_pre, &QPushButton::clicked, this, &AIChatPanel::countTokens);
     return l_page;
 }
 
@@ -266,6 +278,7 @@ QWidget* M1MidPlane::AIChatPanel::buildOngoingPage(){
     l_buttons->addWidget(m_submit);
     l_top_layout->addLayout(l_buttons);
     m_view = new QWebEngineView(l_splitter);
+    m_view->setPage(new M1UI::WebPage([this](const QUrl& p_url){internalLink(p_url);}, m_view));
     l_splitter->addWidget(l_top);
     l_splitter->addWidget(m_view);
     l_splitter->setStretchFactor(0, 1);
@@ -277,14 +290,18 @@ QWidget* M1MidPlane::AIChatPanel::buildOngoingPage(){
     m_usage = new QLabel(l_page);
     m_usage->setWordWrap(true);
     l_footer->addWidget(m_usage, 1);
+    m_count = new QPushButton("Count Tokens", l_page);
+    m_count->setToolTip("Size and cost of the next prompt, question aside, counted by the API (free)");
     m_refresh_ctx = new QPushButton("Refresh Context", l_page);
     m_close = new QPushButton("Close Chat", l_page);
+    l_footer->addWidget(m_count);
     l_footer->addWidget(m_refresh_ctx);
     l_footer->addWidget(m_close);
     l_layout->addLayout(l_footer);
 
     connect(m_submit, &QPushButton::clicked, this, &AIChatPanel::submitPrompt);
     connect(m_cancel, &QPushButton::clicked, this, [this](){if(m_interp != nullptr) m_interp->cancel();});
+    connect(m_count, &QPushButton::clicked, this, &AIChatPanel::countTokens);
     connect(m_refresh_ctx, &QPushButton::clicked, this, &AIChatPanel::refreshContext);
     connect(m_close, &QPushButton::clicked, this, &AIChatPanel::closeChat);
     return l_page;
@@ -298,6 +315,7 @@ QWidget* M1MidPlane::AIChatPanel::buildClosedPage(){
     m_closed_label->setWordWrap(true);
     l_layout->addWidget(m_closed_label);
     m_closed_view = new QWebEngineView(l_page);
+    m_closed_view->setPage(new M1UI::WebPage([this](const QUrl& p_url){internalLink(p_url);}, m_closed_view));
     l_layout->addWidget(m_closed_view, 1);
     return l_page;
 }
@@ -319,7 +337,7 @@ void M1MidPlane::AIChatPanel::rebuild(){
     else if(l_state == AIChatInterp::State::Ongoing){
         m_stack->setCurrentIndex(1);
         m_ongoing_title->setText(QString("<b>%1</b> &mdash; %2, thinking %3")
-                                     .arg(QString(l_chat->text()).toHtmlEscaped(), l_chat->getField(M1Env::AICHAT_MODEL_SIID),
+                                     .arg(QString(l_chat->text()).toHtmlEscaped(), m_interp->model(),
                                           l_chat->getField(M1Env::AICHAT_THINKING_SIID)));
         m_status->clear();
         m_usage->setText(usageText());
@@ -339,6 +357,7 @@ void M1MidPlane::AIChatPanel::fillPreLaunch(){
     m_filling = true;
     QStringList l_warnings;
 
+    m_token_count->clear();
     m_context->setFolder(m_interp->contextFolder());
     if(m_context->count() == 0) l_warnings.append("The context folder is empty: the chat will have no context documents.");
 
@@ -360,21 +379,19 @@ void M1MidPlane::AIChatPanel::fillPreLaunch(){
     m_example->setCurrentIndex(l_ex_index >= 0 ? l_ex_index : 0);
     if(m_example->count() == 1) l_warnings.append("No example cycle: select one with \"Select as Example Cycle\" on a <div type=\"cycle\">.");
 
-    if(m_model->currentText() != M1Store::GeminiBackend::MANUAL_RELAY_MODEL && M1Store::GeminiBackend::apiKey().isEmpty())
+    if(M1Store::GeminiBackend::apiKey().isEmpty())
         l_warnings.append(QString("No Gemini API key: set gemini/api_key in %1.").arg(M1Store::GeminiBackend::settings().fileName()));
     m_warnings->setText(l_warnings.join("<br>"));
     m_filling = false;
 }
 
-/// model combo: models listed by the API, the model of the chat, the default model, and the manual relay
+/// model combo: models listed by the API, the model of the chat and the default model
 void M1MidPlane::AIChatPanel::fillModelCombo(){
-    const QString l_current = chat() != nullptr ? chat()->getField(M1Env::AICHAT_MODEL_SIID) : QString();
+    const QString l_current = m_interp != nullptr ? m_interp->model() : QString();
     QStringList l_models = AIChatInterp::models();
     const QString l_default = M1Store::GeminiBackend::settings().value("gemini/default_model").toString();
     if(l_default.length() > 0 && !l_models.contains(l_default)) l_models.prepend(l_default);
-    if(l_current.length() > 0 && l_current != M1Store::GeminiBackend::MANUAL_RELAY_MODEL && !l_models.contains(l_current))
-        l_models.prepend(l_current);
-    l_models.append(M1Store::GeminiBackend::MANUAL_RELAY_MODEL);
+    if(l_current.length() > 0 && !l_models.contains(l_current)) l_models.prepend(l_current);
     m_model->clear();
     m_model->addItems(l_models);
     m_model->setCurrentText(l_current.length() > 0 ? l_current : l_default);
@@ -423,16 +440,25 @@ void M1MidPlane::AIChatPanel::startChat(){
 QString M1MidPlane::AIChatPanel::usageText() const{
     Item_lv2* l_chat = chat();
     if(l_chat == nullptr) return QString();
-    QString l_ret = QString("Totals: prompt %1 tokens (%2 cached), output %3 tokens, about $%4")
-                        .arg(l_chat->getField(M1Env::AICHAT_PROMPT_TOKENS_SIID).toLongLong())
-                        .arg(l_chat->getField(M1Env::AICHAT_CACHED_TOKENS_SIID).toLongLong())
+    const qint64 l_prompt = l_chat->getField(M1Env::AICHAT_PROMPT_TOKENS_SIID).toLongLong();
+    const qint64 l_cached = l_chat->getField(M1Env::AICHAT_CACHED_TOKENS_SIID).toLongLong();
+    QString l_ret = QString("Totals: prompt %1 tokens (%2), output %3 tokens, about $%4")
+                        .arg(l_prompt)
+                        .arg(l_prompt > 0 ? AIChatInterp::cacheShare(l_prompt, l_cached) : QString("none cached"))
                         .arg(l_chat->getField(M1Env::AICHAT_OUTPUT_TOKENS_SIID).toLongLong())
                         .arg(l_chat->getField(M1Env::AICHAT_COST_SIID).toDouble(), 0, 'f', 3);
     const M1Store::GeminiBackend::Usage& l_last = m_interp->lastUsage();
     if(l_last.m_prompt > 0)
-        l_ret = QString("Last request: prompt %1 tokens (%2 cached), output %3 + %4 thinking tokens.<br>")
-                    .arg(l_last.m_prompt).arg(l_last.m_cached).arg(l_last.m_output).arg(l_last.m_thoughts) + l_ret;
+        l_ret = QString("Last request: prompt %1 tokens (%2), output %3 + %4 thinking tokens.<br>")
+                    .arg(l_last.m_prompt).arg(AIChatInterp::cacheShare(l_last.m_prompt, l_last.m_cached))
+                    .arg(l_last.m_output).arg(l_last.m_thoughts) + l_ret;
     return l_ret;
+}
+
+/// an internal link clicked in one of the views (e.g. a <name>/<term> leading to its lexicon entry): handled by the main window
+void M1MidPlane::AIChatPanel::internalLink(const QUrl& p_url){
+    M1UI::MainWindow* l_main = qobject_cast<M1UI::MainWindow*>(window());
+    if(l_main != nullptr) l_main->internalLinkClicked(p_url);
 }
 
 /// shows the latest cycle of the chat log in a view
@@ -450,22 +476,15 @@ void M1MidPlane::AIChatPanel::setBusyUi(bool p_busy){
     m_prompt->setReadOnly(p_busy);
     m_submit->setEnabled(!p_busy);
     m_refresh_ctx->setEnabled(!p_busy);
+    m_count->setEnabled(!p_busy);
     m_close->setEnabled(!p_busy);
     m_cancel->setVisible(p_busy);
 }
 
-/// [slot] "Submit Prompt": manual relay dialog, or Gemini request (run by the Interp)
+/// [slot] "Submit Prompt": Gemini request (run by the Interp)
 void M1MidPlane::AIChatPanel::submitPrompt(){
     const QString l_question = m_prompt->toPlainText().trimmed();
     if(m_interp == nullptr || l_question.isEmpty()) return;
-    if(chat()->getField(M1Env::AICHAT_MODEL_SIID) == M1Store::GeminiBackend::MANUAL_RELAY_MODEL){
-        AIChatRelayDialog l_dialog(m_interp, this, l_question);
-        if(l_dialog.exec() == QDialog::Accepted && l_dialog.newCycle() != nullptr){
-            m_status->setText("Answer imported.");
-            cycleImported();
-        }
-        return;
-    }
     m_interp->submit(l_question);
 }
 
@@ -480,6 +499,16 @@ void M1MidPlane::AIChatPanel::cycleImported(){
 /// [slot] "Refresh Context": new snapshot of the context folder
 void M1MidPlane::AIChatPanel::refreshContext(){
     if(m_interp == nullptr) return;
+    // the context is at the start of every prompt: changing it breaks the implicit cache of the whole prompt once
+    const QString l_model = m_interp->model();
+    const M1Store::GeminiBackend::Prices l_prices = M1Store::GeminiBackend::prices(l_model);
+    const qint64 l_prompt = m_interp->lastUsage().m_prompt > 0 ? m_interp->lastUsage().m_prompt : m_interp->context().length() / 4;
+    if(QMessageBox::question(this, "Refresh Context",
+                             QString("Take a new snapshot of the context folder?\n\nThe context is at the start of every request: "
+                                     "the next request will get nothing from the implicit cache (about %1 tokens at full price, "
+                                     "about $%2 more than a cached request).")
+                                 .arg(l_prompt).arg(l_prompt * (l_prices.m_input - l_prices.m_cached) / 1e6, 0, 'f', 3))
+        != QMessageBox::Yes) return;
     QStringList l_warnings;
     int l_size = 0;
     {
@@ -490,6 +519,35 @@ void M1MidPlane::AIChatPanel::refreshContext(){
                                                           .arg(l_size).arg(l_size / 4)
                                                           .arg(l_warnings.isEmpty() ? QString() : "\n\n" + l_warnings.join("\n")));
     emit graphChanged();
+}
+
+/// [slot] "Count Tokens" (pre-launch and ongoing pages): asks the Interp, the result comes through tokensCounted()
+void M1MidPlane::AIChatPanel::countTokens(){
+    if(m_interp == nullptr) return;
+    if(m_interp->state() == AIChatInterp::State::PreLaunch){
+        saveInstructions();
+        m_token_count->setText("Counting tokens...");
+        m_count_pre->setEnabled(false);
+    }
+    else{
+        m_status->setText("Counting tokens...");
+        m_count->setEnabled(false);
+    }
+    m_interp->countTokens();
+}
+
+/**
+ * @brief [slot] Result of a token count, shown on the page of the current state
+ * @param p_tokens the prompt tokens, -1 on failure
+ * @param p_error the reason of the failure
+ */
+void M1MidPlane::AIChatPanel::tokensCounted(qint64 p_tokens, const QString& p_error){
+    if(m_interp == nullptr) return;
+    const QString l_text = p_tokens < 0 ? QString("Token count failed: %1").arg(p_error.toHtmlEscaped()) : m_interp->tokenCountText(p_tokens);
+    m_count_pre->setEnabled(true);
+    m_count->setEnabled(!m_interp->isBusy());
+    if(m_interp->state() == AIChatInterp::State::PreLaunch) m_token_count->setText(l_text);
+    else if(!m_interp->isBusy()) m_status->setText(l_text);
 }
 
 /// [slot] "Close Chat", after confirmation
@@ -503,115 +561,4 @@ void M1MidPlane::AIChatPanel::closeChat(){
     }
     rebuild();
     emit graphChanged();
-}
-
-/** --------------------------------------------------------------- AIChatRelayDialog ---------------------------------
- * @brief Builds the dialog for an ongoing chat
- * @param p_interp the chat's Interp (the chat must be ongoing)
- * @param p_parent parent widget
- * @param p_question initial question (e.g. typed in the AI Chat panel)
- */
-M1MidPlane::AIChatRelayDialog::AIChatRelayDialog(AIChatInterp* p_interp, QWidget* p_parent, const QString& p_question) :
-    QDialog(p_parent), m_interp(p_interp){
-    setWindowTitle(QString("Manual relay: %1").arg(p_interp->myself()->text()));
-    resize(900, 800);
-    QVBoxLayout* l_layout = new QVBoxLayout(this);
-
-    l_layout->addWidget(new QLabel("1. Question (plain text, blank lines separate paragraphs):", this));
-    m_question = new QPlainTextEdit(this);
-    m_question->setPlainText(p_question);
-    l_layout->addWidget(m_question, 2);
-    QPushButton* l_copy_button = new QPushButton("Copy Request to Clipboard", this);
-    l_layout->addWidget(l_copy_button, 0, Qt::AlignLeft);
-
-    l_layout->addWidget(new QLabel("2. Paste the request into a NEW chatbot conversation, then paste its reply here:", this));
-    m_answer = new QPlainTextEdit(this);
-    m_answer->setLineWrapMode(QPlainTextEdit::NoWrap);
-    l_layout->addWidget(m_answer, 4);
-
-    m_status = new QLabel(this);
-    m_status->setWordWrap(true);
-    l_layout->addWidget(m_status);
-    m_errors = new QPlainTextEdit(this);
-    m_errors->setReadOnly(true);
-    m_errors->setStyleSheet("color: #b00;");
-    m_errors->hide();
-    l_layout->addWidget(m_errors, 1);
-
-    QHBoxLayout* l_buttons = new QHBoxLayout();
-    m_import_button = new QPushButton("Import Answer", this);
-    m_import_button->setEnabled(false);
-    QPushButton* l_cancel_button = new QPushButton("Cancel", this);
-    l_buttons->addStretch();
-    l_buttons->addWidget(m_import_button);
-    l_buttons->addWidget(l_cancel_button);
-    l_layout->addLayout(l_buttons);
-
-    connect(l_copy_button, &QPushButton::clicked, this, &AIChatRelayDialog::copyRequest);
-    connect(m_import_button, &QPushButton::clicked, this, &AIChatRelayDialog::importAnswer);
-    connect(l_cancel_button, &QPushButton::clicked, this, &QDialog::reject);
-    connect(m_answer, &QPlainTextEdit::textChanged, this, [this](){
-        m_import_button->setEnabled(!m_sent_question.isEmpty() && m_answer->toPlainText().trimmed().length() > 0);
-    });
-}
-
-/**
- * @brief Shows a status message
- * @param p_text the message
- * @param p_error true to show it as an error
- */
-void M1MidPlane::AIChatRelayDialog::setStatus(const QString& p_text, const bool p_error){
-    m_status->setStyleSheet(p_error ? "color: #b00; font-weight: bold;" : "");
-    m_status->setText(p_text);
-}
-
-/**
- * @brief "Copy Request to Clipboard": builds the request for the current question, puts it on the clipboard and
- * freezes the question (the imported cycle must hold the question actually sent)
- */
-void M1MidPlane::AIChatRelayDialog::copyRequest(){
-    const QString l_question = m_question->toPlainText().trimmed();
-    if(l_question.isEmpty()){
-        setStatus("Type a question first.", true);
-        return;
-    }
-    const QString l_request = m_interp->relayRequest(l_question);
-    QGuiApplication::clipboard()->setText(l_request);
-    m_sent_question = l_question;
-    m_question->setReadOnly(true);
-    m_failures = 0;
-    m_errors->hide();
-    m_import_button->setEnabled(m_answer->toPlainText().trimmed().length() > 0);
-    setStatus(QString("Request copied to the clipboard (%1 characters). Paste it into a new chatbot conversation, "
-                      "then paste the reply above and click \"Import Answer\".").arg(l_request.length()));
-}
-
-/**
- * @brief "Import Answer": extracts the <div type="answer"> from the pasted reply and imports the cycle. On failure:
- * repair request on the clipboard the first time, manual correction afterwards (confirmed before import)
- */
-void M1MidPlane::AIChatRelayDialog::importAnswer(){
-    const QString l_answer = AIChatInterp::extractAnswer(m_answer->toPlainText());
-    // after a failed repair, the answer is corrected by hand: its import is confirmed first
-    if(m_failures >= 2 &&
-       QMessageBox::question(this, "Import Answer", "This answer has been corrected by hand. Import it into the chat log?") != QMessageBox::Yes)
-        return;
-
-    QStringList l_errors;
-    Item_lv2* l_cycle = m_interp->importCycle(m_sent_question, l_answer, l_errors);
-    if(l_cycle == nullptr){
-        m_failures++;
-        m_errors->setPlainText(l_errors.join("\n"));
-        m_errors->show();
-        if(m_failures == 1){
-            QGuiApplication::clipboard()->setText(AIChatInterp::repairRequest(l_answer, l_errors));
-            setStatus("Invalid answer (see below). A repair request has been copied to the clipboard: paste it into the SAME "
-                      "chatbot conversation, then replace the reply above with the corrected one and import again.", true);
-        }
-        else
-            setStatus("The answer is still invalid (see below). Correct it by hand above, or paste another reply, then import again.", true);
-        return;
-    }
-    m_new_cycle = l_cycle;
-    accept();
 }

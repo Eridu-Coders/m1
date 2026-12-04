@@ -493,23 +493,21 @@ g_special_vertices = [
     [1, 'PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
     # --------------------------- AI chats (AICHT) -------------------------
     # life cycle states: edge-less icon types (one slot of m_type, swapped at each transition)
-    [3, 'AICPL', 'AI chat: pre-launch',       ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_PRELAUNCH_ICON_PATH', 'AICHAT_PRELAUNCH_SIID', None,    'AI chat state: pre-launch (set-up, not started yet)'],
-    [3, 'AICON', 'AI chat: ongoing',          ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_ONGOING_ICON_PATH',  'AICHAT_ONGOING_SIID', None,        'AI chat state: ongoing conversation'],
-    [3, 'AICCL', 'AI chat: closed',           ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_CLOSED_ICON_PATH',   'AICHAT_CLOSED_SIID', None,         'AI chat state: closed (cannot be reopened)'],
+    [1, 'AICPL', 'AI chat: pre-launch',       ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_PRELAUNCH_ICON_PATH', 'AICHAT_PRELAUNCH_SIID', None,    'AI chat state: pre-launch (set-up, not started yet)'],
+    [1, 'AICON', 'AI chat: ongoing',          ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_ONGOING_ICON_PATH',  'AICHAT_ONGOING_SIID', None,        'AI chat state: ongoing conversation'],
+    [1, 'AICCL', 'AI chat: closed',           ['SI_IS_TYPE', 'SI_IS_ICON_TYPE'],           'AICHAT_CLOSED_ICON_PATH',   'AICHAT_CLOSED_SIID', None,         'AI chat state: closed (cannot be reopened)'],
     # fields of AICHT nodes
-    [3, 'AICMD', 'AI chat model',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_MODEL_SIID', None,          'AI chat: model name (e.g. gemini-4-carbon)'],
-    [3, 'AICSI', 'AI chat system instructions', ['SI_IS_TYPE', 'SI_FIELD_TYPE'],           None,                        'AICHAT_INSTRUCTIONS_SIID', None,   'AI chat: system instructions'],
-    [3, 'AICTL', 'AI chat thinking level',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_THINKING_SIID', None,       'AI chat: thinking level (minimal/low/medium/high)'],
-    [3, 'AICEX', 'AI chat example cycle',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_EXAMPLE_SIID', None,        'AI chat: ItemID of the chosen example cycle'],
-    [3, 'AICCN', 'AI chat context snapshot',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CONTEXT_SIID', None,        'AI chat: TEI context package frozen at Start Chat / Refresh Context'],
-    [3, 'AICCI', 'AI chat cache name',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHE_NAME_SIID', None,     'AI chat: name of the explicit context cache, if any'],
-    [3, 'AICCE', 'AI chat cache expiry',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHE_EXPIRY_SIID', None,   'AI chat: expiry time of the explicit context cache (ISO 8601)'],
-    [3, 'AICPT', 'AI chat prompt tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_PROMPT_TOKENS_SIID', None,  'AI chat: total prompt tokens'],
-    [3, 'AICKT', 'AI chat cached tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHED_TOKENS_SIID', None,  'AI chat: total cached prompt tokens'],
-    [3, 'AICOT', 'AI chat output tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_OUTPUT_TOKENS_SIID', None,  'AI chat: total output (incl. thinking) tokens'],
-    [3, 'AICCO', 'AI chat cost',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_COST_SIID', None,           'AI chat: total estimated cost (USD)'],
-    [3, 'AICRR', 'AI chat raw response',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_RAW_RESPONSE_SIID', None,   'AI chat: raw text of the last response'],
-    [4, 'AICLX', 'AI chat lexicon elements',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_LEXICON_ELEMENTS_SIID', None, 'AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported'],
+    [1, 'AICMD', 'AI chat model',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_MODEL_SIID', None,          'AI chat: model name (e.g. gemini-4-carbon)'],
+    [1, 'AICSI', 'AI chat system instructions', ['SI_IS_TYPE', 'SI_FIELD_TYPE'],           None,                        'AICHAT_INSTRUCTIONS_SIID', None,   'AI chat: system instructions'],
+    [1, 'AICTL', 'AI chat thinking level',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_THINKING_SIID', None,       'AI chat: thinking level (minimal/low/medium/high)'],
+    [1, 'AICEX', 'AI chat example cycle',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_EXAMPLE_SIID', None,        'AI chat: ItemID of the chosen example cycle'],
+    [1, 'AICCN', 'AI chat context snapshot',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CONTEXT_SIID', None,        'AI chat: TEI context package frozen at Start Chat / Refresh Context'],
+    [1, 'AICPT', 'AI chat prompt tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_PROMPT_TOKENS_SIID', None,  'AI chat: total prompt tokens'],
+    [1, 'AICKT', 'AI chat cached tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_CACHED_TOKENS_SIID', None,  'AI chat: total cached prompt tokens'],
+    [1, 'AICOT', 'AI chat output tokens',     ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_OUTPUT_TOKENS_SIID', None,  'AI chat: total output (incl. thinking) tokens'],
+    [1, 'AICCO', 'AI chat cost',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_COST_SIID', None,           'AI chat: total estimated cost (USD)'],
+    [1, 'AICRR', 'AI chat raw response',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_RAW_RESPONSE_SIID', None,   'AI chat: raw text of the last response'],
+    [1, 'AICLX', 'AI chat lexicon elements',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_LEXICON_ELEMENTS_SIID', None, 'AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported'],
 ]
 
 g_vertices = [
@@ -579,7 +577,7 @@ g_vertices = [
                                                                                                                       'SI_IS_SELECTABLE'],                'TEXT_FIGURE_ICON_PATH',  'TEXT_FIGURE_SIID'],
     [1, 'TEI <quote> (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXQTE', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_QUOTE_SIID'],
-    [2, 'TEI <eg> (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TEIEG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'TEI <eg> (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TEIEG', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'HL_QUOTE_ICON_PATH',     'TEXT_EG_SIID'],
     [1, 'TEI <list> (type)',            ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'TXLST', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'TEXT_LIST_ICON_PATH',    'TEXT_LIST_SIID'],
@@ -613,11 +611,11 @@ g_vertices = [
     [1, 'WfW Translation Unit (type)',  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'TRLUN', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_UNIT_ICON_PATH', 'TEXT_WFW_UNIT_SIID'],
     [1, 'WfW Form (type)',              ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'TXWKK')], 'WFFRM', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'], 'TEXT_WFW_FORM_ICON_PATH', 'TEXT_WFW_FORM_SIID'],
     # --------------------------- AI chats ---------------------------------
-    [3, 'AI Chats Root (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'AICHT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'AI Chats Root (type)',         ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'AICHT', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'AICHAT_ICON_PATH',       'AICHAT_SIID'],
-    [3, 'AI Chat Context Folder',       ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'AICFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'AI Chat Context Folder',       ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  None,                  'AICFL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_SELECTABLE'],                'AICHAT_CONTEXT_ICON_PATH', 'AICHAT_CONTEXT_FLDR_SIID'],
-    [3, 'Example Cycles (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'AICHT')], 'CYCEX', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
+    [1, 'Example Cycles (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'AICHT')], 'CYCEX', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_ICON_TYPE'],                 'AICHAT_EXAMPLE_ICON_PATH', 'AICHAT_EXAMPLE_CYCLE_SIID'],
 ]
 

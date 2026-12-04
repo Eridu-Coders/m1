@@ -169,10 +169,6 @@ extern M1Env::SpecialItemID AICHAT_THINKING_SIID;
 extern M1Env::SpecialItemID AICHAT_EXAMPLE_SIID;
 // [AICCN] AI chat: TEI context package frozen at Start Chat / Refresh Context
 extern M1Env::SpecialItemID AICHAT_CONTEXT_SIID;
-// [AICCI] AI chat: name of the explicit context cache, if any
-extern M1Env::SpecialItemID AICHAT_CACHE_NAME_SIID;
-// [AICCE] AI chat: expiry time of the explicit context cache (ISO 8601)
-extern M1Env::SpecialItemID AICHAT_CACHE_EXPIRY_SIID;
 // [AICPT] AI chat: total prompt tokens
 extern M1Env::SpecialItemID AICHAT_PROMPT_TOKENS_SIID;
 // [AICKT] AI chat: total cached prompt tokens
@@ -553,16 +549,13 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 4;
+    const unsigned int GRAPH_LATEST_VERSION = 1;
 
     class GraphInit{
         public:
             static void set_pseudo_constants();
             static void dbg_dump_pseudo_constants();
             static void init_base();
-            static void v_01_to_02();
-            static void v_02_to_03();
-            static void v_03_to_04();
             static void upgrade_step(unsigned int p_from_version);
             static int refresh_icon_paths();
             static void data_migration_step(unsigned int p_to_version);

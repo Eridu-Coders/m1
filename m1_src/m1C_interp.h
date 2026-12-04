@@ -770,6 +770,7 @@ public:
     /// chunks rendered white on a dark background by baseText() (occurrences shown on a lexicon entry's page);
     /// set only for the duration of the rendering
     static QSet<M1Env::ItemID> cm_highlighted;
+    static M1Store::Item_lv2* lexiconEntryOf(const M1Store::Item_lv2* p_chunk);
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();

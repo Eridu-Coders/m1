@@ -363,6 +363,18 @@ QString M1MidPlane::TEI_ChunkInterp::getHtmlVirtual(){
 
 QSet<M1Env::ItemID> M1MidPlane::TEI_ChunkInterp::cm_highlighted;
 
+/**
+ * @brief The lexicon entry a <name>/<term> chunk is an occurrence of: target of its first live OCCLY edge
+ * @param p_chunk the chunk
+ * @return the entry, nullptr if none
+ */
+M1Store::Item_lv2* M1MidPlane::TEI_ChunkInterp::lexiconEntryOf(const M1Store::Item_lv2* p_chunk){
+    for(M1Store::Item_lv2_iterator l_it = p_chunk->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::LEXICON_OOCUR_UP_SIID))
+            return l_it.at()->getTarget_lv2();
+    return nullptr;
+}
+
 QString M1MidPlane::TEI_ChunkInterp::baseText(){
     // occurrence highlighted on a lexicon entry's page: white on a dark background, instead of the usual <name>/<term> colors
     if(cm_highlighted.contains(m_myself->item_id())){
@@ -381,8 +393,15 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
     // <name>/<term>/<title> are containers: their text is in their sub-chunks (their own label is
     // "[tag] joined text"). TEI_Container::baseText() falls back on the label when there are no
     // sub-chunks, which keeps texts imported before they became containers displaying correctly
-    if(m_chunk_tag == "name" ) return QString("<span style=\"background-color: #fdd;\">%1</span>").arg(TEI_Container::baseText());
-    if(m_chunk_tag == "term" ) return QString("<span style=\"background-color: #ddf;\">%1</span>").arg(TEI_Container::baseText());
+    // <name>/<term> with a lexicon entry: link to it (opens the entry, see MainWindow::internalLinkClicked())
+    if(m_chunk_tag == "name" || m_chunk_tag == "term"){
+        const QString l_span = QString("<span style=\"background-color: %1;\">%2</span>")
+                                   .arg(m_chunk_tag == "name" ? "#fdd" : "#ddf").arg(TEI_Container::baseText());
+        const M1Store::Item_lv2* l_entry = lexiconEntryOf(m_myself);
+        if(l_entry == nullptr) return l_span;
+        return QString("<a href=\"%1item/%2\" title=\"%3\" style=\"color: inherit; text-decoration: none;\">%4</a>")
+            .arg(M1Env::INTERNAL_LINK_PREFIX).arg(l_entry->item_id()).arg(QString(l_entry->text()).toHtmlEscaped(), l_span);
+    }
     if(m_chunk_tag == "title") return QString("<i>%1</i>").arg(TEI_Container::baseText());
     // <q>: the quotation marks are not in the source text --> added here
     if(m_chunk_tag == "q"){

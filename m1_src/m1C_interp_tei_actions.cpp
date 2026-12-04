@@ -1,5 +1,6 @@
 #include "m1C_tei_actions.h"
 #include "m1C_tei_interface.h"
+#include "m1C_tei_export.h"
 #include "m1C_interp.h"
 #include "m1D_tree_display.h"
 #include "m1D_main_window.h"
@@ -25,6 +26,9 @@
 #include <QApplication>
 #include <QStatusBar>
 #include <QRegularExpression>
+#include <QFile>
+#include <QDir>
+#include <QSaveFile>
 
 Q_LOGGING_CATEGORY(g_cat_tei_actions, "interp.tei_actions")
 
@@ -47,20 +51,22 @@ void M1MidPlane::TEIActions::init(){
 }
 
 /**
- * @brief M1MidPlane::WorkInterp::addContextActions - "Create New Text", "Add Author"
+ * @brief M1MidPlane::WorkInterp::addContextActions - "Create New Text", "Add Author", "Export TEI XML..."
  */
 void M1MidPlane::WorkInterp::addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){
     M1Store::Item_lv2* l_work = m_myself;
     QObject::connect(p_menu.addAction("Create New Text"), &QAction::triggered, p_tree, [l_work, p_tree](){TEIActions::createText(l_work, p_tree);});
     QObject::connect(p_menu.addAction("Add Author"), &QAction::triggered, p_tree, [l_work, p_tree](){TEIActions::addWorkAuthor(l_work, p_tree);});
+    QObject::connect(p_menu.addAction("Export TEI XML..."), &QAction::triggered, p_tree, [l_work, p_tree](){TEIActions::exportWork(l_work, p_tree);});
 }
 
 /**
- * @brief M1MidPlane::TextInterp::addContextActions - "Add New <div>"
+ * @brief M1MidPlane::TextInterp::addContextActions - "Add New <div>", "Export TEI XML..."
  */
 void M1MidPlane::TextInterp::addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){
     M1Store::Item_lv2* l_text = m_myself;
     QObject::connect(p_menu.addAction("Add New <div>"), &QAction::triggered, p_tree, [l_text, p_tree](){TEIActions::createDiv(l_text, p_tree);});
+    QObject::connect(p_menu.addAction("Export TEI XML..."), &QAction::triggered, p_tree, [l_text, p_tree](){TEIActions::exportText(l_text, p_tree);});
 }
 
 /**
@@ -622,4 +628,103 @@ void M1MidPlane::TEIActions::importTeiFiles(M1Store::Item_lv2* p_folder, const Q
     if(!l_warnings.isEmpty()) p_main_window->addWarnings("Import warnings", l_warnings);
     if(!l_error.isEmpty()) QMessageBox::critical(p_main_window, "Import TEI XML Text", l_error);
     else p_main_window->statusBar()->showMessage(QString("%1 TEI file(s) imported").arg(l_done), 10000);
+}
+
+/**
+ * @brief A file name (without extension) made from a label: characters not allowed in file names replaced by '_'
+ * @param p_label the label
+ * @return the file name, "export" if nothing is left
+ */
+QString M1MidPlane::TEIActions::fileNameOf(const QString& p_label){
+    static const QRegularExpression l_re_bad("[\\\\/:*?\"<>|\\x00-\\x1f]+");
+    QString l_ret = p_label.simplified().replace(l_re_bad, "_").left(100).trimmed();
+    return l_ret.isEmpty() ? QString("export") : l_ret;
+}
+
+/**
+ * @brief Writes a file at once (QSaveFile: the file is only replaced if everything was written)
+ * @param p_path the file
+ * @param p_content its content (UTF-8)
+ * @param p_error receives the reason of a failure
+ * @return true on success
+ */
+static bool writeExportFile(const QString& p_path, const QString& p_content, QString& p_error){
+    QSaveFile l_file(p_path);
+    if(!l_file.open(QIODevice::WriteOnly)){
+        p_error = QString("%1: %2").arg(p_path, l_file.errorString());
+        return false;
+    }
+    l_file.write(p_content.toUtf8());
+    if(!l_file.commit()){
+        p_error = QString("%1: %2").arg(p_path, l_file.errorString());
+        return false;
+    }
+    return true;
+}
+
+/// directory of the previous export (this session)
+static QString g_last_export_dir;
+
+/**
+ * @brief M1MidPlane::TEIActions::exportText - context menu "Export TEI XML..." on a text: the text as one TEI file
+ * (header, header lists of its keys, body; see TEIExport::textFile()). The senses of the lexicon are exported with the work
+ */
+void M1MidPlane::TEIActions::exportText(M1Store::Item_lv2* p_text, M1UI::TreeDisplay* p_tree){
+    const QString l_path = QFileDialog::getSaveFileName(p_tree, "Export TEI XML",
+                                                        QDir(g_last_export_dir).filePath(fileNameOf(p_text->text()) + ".xml"),
+                                                        "TEI XML files (*.xml);;All files (*)");
+    if(l_path.isEmpty()) return;
+    g_last_export_dir = QFileInfo(l_path).absolutePath();
+    QStringList l_warnings;
+    QString l_error;
+    if(!writeExportFile(l_path, TEIExport::textFile(p_text, l_warnings), l_error)){
+        QMessageBox::warning(p_tree, "Export TEI XML", QString("The file could not be written:\n%1").arg(l_error));
+        return;
+    }
+    QMessageBox::information(p_tree, "Export TEI XML",
+                             QString("\"%1\" exported to\n%2\n\nThe definitions (senses) of its lexicon entries are exported with its work.%3")
+                                 .arg(p_text->text(), l_path, l_warnings.isEmpty() ? QString() : "\n\nWarnings:\n- " + l_warnings.join("\n- ")));
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::exportWork - context menu "Export TEI XML..." on a work: into a directory, one file per
+ * text ("NN title.xml", in the order of the texts) then the lexicon files ("NN lexicon - source.xml"), so that importing
+ * all of them in name order (as "Import TEI XML Text" does) rebuilds the work. Existing files are replaced
+ */
+void M1MidPlane::TEIActions::exportWork(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree){
+    const QList<M1Store::Item_lv2*> l_texts = TEIExport::workTexts(p_work);
+    if(l_texts.isEmpty()){
+        QMessageBox::information(p_tree, "Export TEI XML", QString("\"%1\" has no text to export.").arg(p_work->text()));
+        return;
+    }
+    const QString l_dir = QFileDialog::getExistingDirectory(p_tree, QString("Export \"%1\" into the directory").arg(p_work->text()),
+                                                            g_last_export_dir);
+    if(l_dir.isEmpty()) return;
+    g_last_export_dir = l_dir;
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QStringList l_warnings;
+    QStringList l_errors;
+    int l_n = 0;
+    const int l_width = QString::number(l_texts.size() + 9).length() < 2 ? 2 : QString::number(l_texts.size() + 9).length();
+    auto l_name = [&l_n, l_width](const QString& p_label){return QString("%1 %2.xml").arg(++l_n, l_width, 10, QChar('0')).arg(fileNameOf(p_label));};
+    for(M1Store::Item_lv2* l_text : l_texts){
+        QString l_error;
+        if(!writeExportFile(QDir(l_dir).filePath(l_name(l_text->text())), TEIExport::textFile(l_text, l_warnings), l_error))
+            l_errors.append(l_error);
+    }
+    const QList<QPair<QString, QString>> l_lexicons = TEIExport::workLexiconFiles(p_work);
+    for(const auto& l_lexicon : l_lexicons){
+        QString l_error;
+        if(!writeExportFile(QDir(l_dir).filePath(l_name("lexicon - " + l_lexicon.first)), l_lexicon.second, l_error))
+            l_errors.append(l_error);
+    }
+    QApplication::restoreOverrideCursor();
+
+    QString l_message = QString("\"%1\": %2 text file(s) and %3 lexicon file(s) written to\n%4")
+                            .arg(p_work->text()).arg(l_texts.size()).arg(l_lexicons.size()).arg(l_dir);
+    if(!l_errors.isEmpty()) l_message += "\n\nErrors:\n- " + l_errors.join("\n- ");
+    if(!l_warnings.isEmpty()) l_message += "\n\nWarnings:\n- " + l_warnings.join("\n- ");
+    if(l_errors.isEmpty()) QMessageBox::information(p_tree, "Export TEI XML", l_message);
+    else QMessageBox::warning(p_tree, "Export TEI XML", l_message);
 }

@@ -2,6 +2,8 @@
 #include "m1B_lv2_item.h"
 #include "m1B_lv2_iterators.h"
 #include "m1B_graph_init.h"
+#include "m1C_tei_interface.h"
+#include "m1C_interp.h"
 
 #include <QRegularExpression>
 
@@ -204,5 +206,334 @@ QString M1MidPlane::TEIExport::textBody(const M1Store::Item_lv2* p_text, const i
     const QString l_indent = QString("  ").repeated(p_indent);
     for(const M1Store::Item_lv2* l_child : children(p_text))
         l_ret += l_indent + element(l_child, p_indent) + "\n";
+    return l_ret;
+}
+
+
+/**
+ * @brief The lexicon category of an entry: that of the lexicon folder (LEXFL) it belongs to ("term", "place", ...)
+ * @param p_entry the lexicon entry (LEXEY)
+ * @return the category, "" if not found
+ */
+QString M1MidPlane::TEIExport::entryCategory(const M1Store::Item_lv2* p_entry){
+    for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID))
+            for(const QString& l_cat : TEIInterface::lexiconCategoryList())
+                if(QString(l_it.at()->getTarget_lv2()->text()) == TEIInterface::lexiconFolderLabelOf(l_cat)) return l_cat;
+    return QString();
+}
+
+/**
+ * @brief The Person node of a person entry (target of its OWNS edge to a Person)
+ * @param p_entry the lexicon entry
+ * @return the Person, nullptr if the entry has none
+ */
+M1Store::Item_lv2* M1MidPlane::TEIExport::entryPerson(const M1Store::Item_lv2* p_entry){
+    for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::PERS_TYPE_SIID))
+            return l_it.at()->getTarget_lv2();
+    return nullptr;
+}
+
+/**
+ * @brief A lexicon entry as a TEI <entry> of a <div type="lexicon">: key, category, lemma, senses
+ * @param p_entry the lexicon entry (LEXEY)
+ * @param p_n its number in the lexicon <div>
+ * @param p_source if given, only the senses having this TEXID (provenance, "" = none); all of them otherwise
+ * @return the <entry>
+ */
+QString M1MidPlane::TEIExport::lexiconEntry(const M1Store::Item_lv2* p_entry, const int p_n, const QString* p_source){
+    const QString l_category = entryCategory(p_entry);
+    // lemma: the label without its "[category]" prefix
+    QString l_lemma = p_entry->text();
+    if(l_lemma.startsWith('[')) l_lemma = l_lemma.mid(l_lemma.indexOf(']') + 1).trimmed();
+    QString l_senses;
+    int l_sense_n = 0;
+    for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID)){
+            const M1Store::Item_lv2* l_sense = l_it.at()->getTarget_lv2();
+            ++l_sense_n;
+            if(p_source != nullptr && l_sense->getField(M1Env::TEI_XMLID_ATTR_SIID) != *p_source) continue;
+            QString l_n = l_sense->getField(M1Env::TEI_N_ATTR_SIID);
+            if(l_n.isEmpty()) l_n = QString::number(l_sense_n);
+            l_senses += QString("<sense n=\"%1\"><def>%2</def></sense>").arg(l_n.toHtmlEscaped(), QString(l_sense->text()).toHtmlEscaped());
+        }
+    return QString("<entry n=\"%1\" xml:id=\"%2\"%3><form type=\"lemma\"><orth>%4</orth></form>%5</entry>")
+        .arg(p_n)
+        .arg(p_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toHtmlEscaped(),
+             l_category.isEmpty() ? QString() : QString(" type=\"%1\"").arg(l_category.toHtmlEscaped()),
+             l_lemma.toHtmlEscaped(), l_senses);
+}
+
+/**
+ * @brief Collects the lexicon entries of the <name>/<term>/<author> chunks of a TEI subtree (OCCLY edges)
+ * @param p_node a text or a TEI body node
+ * @param p_entries receives the entries, in document order, without duplicates
+ * @param p_ids ItemIDs of p_entries (updated)
+ */
+void M1MidPlane::TEIExport::collectEntries(const M1Store::Item_lv2* p_node, QList<M1Store::Item_lv2*>& p_entries, QSet<unsigned long long>& p_ids){
+    if(p_node->isOfType(M1Env::TEXT_CHUNK_SIID)){
+        M1Store::Item_lv2* l_entry = TEI_ChunkInterp::lexiconEntryOf(p_node);
+        if(l_entry != nullptr && !p_ids.contains(l_entry->item_id())){
+            p_ids.insert(l_entry->item_id());
+            p_entries.append(l_entry);
+        }
+    }
+    for(const M1Store::Item_lv2* l_child : children(p_node)) collectEntries(l_child, p_entries, p_ids);
+}
+
+/**
+ * @brief The lexicon entries a text refers to (its <name>/<term>/<author> occurrences), in document order
+ * @param p_text the text
+ * @return the entries
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::TEIExport::textEntries(const M1Store::Item_lv2* p_text){
+    QList<M1Store::Item_lv2*> l_ret;
+    QSet<unsigned long long> l_ids;
+    collectEntries(p_text, l_ret, l_ids);
+    return l_ret;
+}
+
+/**
+ * @brief A <persName> from the name fields of a Person node (the reverse of TEIInterface::readListPersName())
+ * @param p_person the Person (main or alternate name)
+ * @param p_attributes attributes of the <persName> (each preceded by a space), "" if none
+ * @return the <persName>, "" if the Person has no name field
+ */
+QString M1MidPlane::TEIExport::persName(const M1Store::Item_lv2* p_person, const QString& p_attributes){
+    // canonical field order (see TEIInterface::persNameFields()), with the element each field is read from
+    static const QList<std::pair<const M1Env::SpecialItemID*, const char*>> l_parts = {
+        {&M1Env::PERS_HONORIFIC_SIID, "<roleName type=\"honorific\">%1</roleName>"},
+        {&M1Env::PERS_FIRST_NAME_SIID, "<forename type=\"first\">%1</forename>"},
+        {&M1Env::PERS_MIDDLE_NAME_SIID, "<forename type=\"middle\">%1</forename>"},
+        {&M1Env::PERS_REGNAL_SIID, "<genName type=\"regnal\">%1</genName>"},
+        {&M1Env::PERS_PATRONYMIC_SIID, "<addName type=\"patronymic\">%1</addName>"},
+        {&M1Env::PERS_NICKNAME_SIID, "<addName type=\"nickname\">%1</addName>"},
+        {&M1Env::PERS_LAST_NAME_SIID, "<surname>%1</surname>"},
+        {&M1Env::PERS_GENERATIONAL_SIID, "<genName type=\"generational\">%1</genName>"},
+        {&M1Env::PERS_TOPONYMIC_SIID, "<addName type=\"toponymic\">%1</addName>"},
+        {&M1Env::PERS_ALIAS_SIID, "<addName type=\"alias\">%1</addName>"},
+        {&M1Env::PERS_TITLE_SIID, "<roleName>%1</roleName>"}};
+    QStringList l_ret;
+    for(const auto& l_part : l_parts){
+        const QString l_value = p_person->getField(*l_part.first);
+        if(l_value.length() > 0) l_ret.append(QString(l_part.second).arg(l_value.toHtmlEscaped()));
+    }
+    if(l_ret.isEmpty()) return QString();
+    return QString("<persName%1>%2</persName>").arg(p_attributes, l_ret.join(" "));
+}
+
+/**
+ * @brief The header lists defining the keys of a set of lexicon entries: a <listPerson> for the entries owning a Person
+ * (with their alternate names and dates), then one <list type="category"> per category for the others
+ * @param p_entries the entries
+ * @param p_indent indentation level
+ * @return the lists, "" if none
+ */
+QString M1MidPlane::TEIExport::headerLists(const QList<M1Store::Item_lv2*>& p_entries, const int p_indent){
+    // reverse of TEIInterface::altPersNameLabel()
+    static const QMap<QString, QString> l_label_types{{"birth name", "birth"}, {"regnal name", "regnal"}, {"full name", "full"}};
+    static const QRegularExpression l_re_lang("^(.*?)\\s*\\[([^\\]]*)\\]$");
+    const QString l_in = QString("  ").repeated(p_indent);
+
+    QString l_persons;
+    QMap<QString, QString> l_lists;     // category --> items
+    for(const M1Store::Item_lv2* l_entry : p_entries){
+        const QString l_key = l_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+        const QString l_category = entryCategory(l_entry);
+        if(l_key.isEmpty() || l_category.isEmpty()) continue;
+        const M1Store::Item_lv2* l_person = entryPerson(l_entry);
+        const QString l_main = l_person == nullptr ? QString() : persName(l_person, QString());
+        if(l_main.length() > 0){
+            QString l_names = l_in + "    " + l_main + "\n";
+            for(M1Store::Item_lv2_iterator l_it = l_person->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+                if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::EQUIVALENT_1_SIID)){
+                    const M1Store::Item_lv2* l_alt = l_it.at()->getTarget_lv2();
+                    QString l_label = QString(l_alt->text()).trimmed();
+                    QString l_lang;
+                    const QRegularExpressionMatch l_m = l_re_lang.match(l_label);
+                    if(l_m.hasMatch()){
+                        l_label = l_m.captured(1).trimmed();
+                        l_lang = l_m.captured(2).trimmed();
+                    }
+                    const QString l_type = l_label_types.value(l_label, l_label);
+                    QString l_attr;
+                    if(l_type.length() > 0) l_attr += QString(" type=\"%1\"").arg(l_type.toHtmlEscaped());
+                    if(l_lang.length() > 0) l_attr += QString(" xml:lang=\"%1\"").arg(l_lang.toHtmlEscaped());
+                    const QString l_alt_name = persName(l_alt, l_attr);
+                    if(l_alt_name.length() > 0) l_names += l_in + "    " + l_alt_name + "\n";
+                }
+            for(const auto& l_date : {std::pair<const char*, M1Env::SpecialItemID>{"birth", M1Env::PERS_BIRTH_DATE_SIID},
+                                      std::pair<const char*, M1Env::SpecialItemID>{"death", M1Env::PERS_DEATH_DATE_SIID}}){
+                const QString l_value = l_person->getField(l_date.second);
+                if(l_value.length() > 0) l_names += QString("%1    <%2>%3</%2>\n").arg(l_in, l_date.first, l_value.toHtmlEscaped());
+            }
+            l_persons += QString("%1  <person xml:id=\"%2\" type=\"%3\">\n%4%1  </person>\n")
+                             .arg(l_in, l_key.toHtmlEscaped(), l_category.toHtmlEscaped(), l_names);
+        }
+        else{
+            QString l_lemma = l_entry->text();
+            if(l_lemma.startsWith('[')) l_lemma = l_lemma.mid(l_lemma.indexOf(']') + 1).trimmed();
+            const char* l_tag = l_category == "term" ? "term" : "name";
+            l_lists[l_category] += QString("%1  <item><%2 xml:id=\"%3\">%4</%2></item>\n")
+                                       .arg(l_in, l_tag, l_key.toHtmlEscaped(), l_lemma.toHtmlEscaped());
+        }
+    }
+    QString l_ret;
+    if(l_persons.length() > 0) l_ret += QString("%1<listPerson>\n%2%1</listPerson>\n").arg(l_in, l_persons);
+    for(const QString& l_category : TEIInterface::lexiconCategoryList())
+        if(l_lists.contains(l_category))
+            l_ret += QString("%1<list type=\"%2\">\n%3%1</list>\n").arg(l_in, l_category, l_lists[l_category]);
+    return l_ret;
+}
+
+/**
+ * @brief The <biblStruct><monogr> of a work: its title (with its @xml:id) and its authors (@ref = key of their Person)
+ * @param p_work the work (nullptr --> "")
+ * @param p_indent indentation level
+ * @return the <biblStruct>
+ */
+QString M1MidPlane::TEIExport::monogr(const M1Store::Item_lv2* p_work, const int p_indent){
+    if(p_work == nullptr) return QString();
+    const QString l_in = QString("  ").repeated(p_indent);
+    const QString l_key = p_work->getField(M1Env::TEI_XMLID_ATTR_SIID);
+    QString l_ret = QString("%1<biblStruct>\n%1  <monogr>\n%1    <title%2>%3</title>\n")
+                        .arg(l_in, l_key.isEmpty() ? QString() : QString(" xml:id=\"%1\"").arg(l_key.toHtmlEscaped()),
+                             QString(p_work->text()).toHtmlEscaped());
+    for(M1Store::Item_lv2_iterator l_it = p_work->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::TEXT_WRITTEN_BY_SIID)){
+            const M1Store::Item_lv2* l_person = l_it.at()->getTarget_lv2();
+            const QString l_person_key = l_person->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+            QString l_name = PersonInterp::namesText(l_person);
+            if(l_name.isEmpty()) l_name = l_person->text();
+            l_ret += QString("%1    <author%2>%3</author>\n")
+                         .arg(l_in, l_person_key.isEmpty() ? QString() : QString(" ref=\"#%1\"").arg(l_person_key.toHtmlEscaped()),
+                              l_name.toHtmlEscaped());
+        }
+    return l_ret + QString("%1  </monogr>\n%1</biblStruct>\n").arg(l_in);
+}
+
+/**
+ * @brief The texts of a work: targets of its OWNS edges that are texts, in edge order
+ * @param p_work the work
+ * @return the texts
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::TEIExport::workTexts(const M1Store::Item_lv2* p_work){
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = p_work->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_SIID))
+            l_ret.append(l_it.at()->getTarget_lv2());
+    return l_ret;
+}
+
+/**
+ * @brief A text as a whole TEI file, ready to be imported again (see the class description). The lexicon senses are not
+ * in it (see workLexiconFiles())
+ * @param p_text the text
+ * @param p_warnings receives what may prevent a re-import (no @xml:id, no work)
+ * @return the TEI document
+ */
+QString M1MidPlane::TEIExport::textFile(M1Store::Item_lv2* p_text, QStringList& p_warnings){
+    QString l_xml_id = p_text->getField(M1Env::TEI_XMLID_ATTR_SIID);
+    if(l_xml_id.isEmpty()){
+        l_xml_id = QString("m1_text_%1").arg(p_text->item_id());
+        p_warnings.append(QString("\"%1\" has no @xml:id: \"%2\" used instead").arg(p_text->text(), l_xml_id));
+    }
+    M1Store::Item_lv2* l_work = TEIInterface::workOf(p_text);
+    if(l_work == nullptr) p_warnings.append(QString("\"%1\" belongs to no work: the file has no <monogr> and cannot be imported as is").arg(p_text->text()));
+
+    QString l_titles = QString("        <title type=\"main\" xml:id=\"%1\">%2</title>\n")
+                           .arg(l_xml_id.toHtmlEscaped(), QString(p_text->text()).toHtmlEscaped());
+    const QString l_sub = p_text->getField(M1Env::TEXT_SUB_TITLE_SIID);
+    const QString l_alt = p_text->getField(M1Env::TEXT_ALT_TITLE_SIID);
+    if(l_sub.length() > 0) l_titles += QString("        <title type=\"sub\">%1</title>\n").arg(l_sub.toHtmlEscaped());
+    if(l_alt.length() > 0) l_titles += QString("        <title type=\"alt\">%1</title>\n").arg(l_alt.toHtmlEscaped());
+    for(M1Store::Item_lv2_iterator l_it = p_text->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::TEXT_WRITTEN_BY_SIID)){
+            l_titles += QString("        <author><persName>%1<roleName>Author</roleName></persName></author>\n")
+                            .arg(QString(l_it.at()->getTarget_lv2()->text()).toHtmlEscaped());
+            break;
+        }
+
+    return QString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                   "<TEI xmlns=\"http://www.tei-c.org/ns/1.0\">\n"
+                   "  <teiHeader>\n"
+                   "    <fileDesc>\n"
+                   "      <titleStmt>\n%1"
+                   "      </titleStmt>\n"
+                   "      <publicationStmt><p>Exported from m1</p></publicationStmt>\n"
+                   "      <sourceDesc>\n%2%3"
+                   "      </sourceDesc>\n"
+                   "    </fileDesc>\n"
+                   "  </teiHeader>\n"
+                   "  <text>\n"
+                   "    <body>\n%4"
+                   "    </body>\n"
+                   "  </text>\n"
+                   "</TEI>\n")
+        .arg(l_titles, monogr(l_work, 4), headerLists(textEntries(p_text), 4), textBody(p_text, 3));
+}
+
+/**
+ * @brief The lexicon of a work as lexicon-only TEI files: one per source of the senses (TEXID field of the senses, the
+ * @xml:id of the file they came from), whose title @xml:id is that source. Senses with no source go to a file
+ * "<work key>_lexicon". Only the entries having senses from a given source are in its file
+ * @param p_work the work
+ * @return (file @xml:id, TEI document) pairs, none if the work has no sense
+ */
+QList<QPair<QString, QString>> M1MidPlane::TEIExport::workLexiconFiles(const M1Store::Item_lv2* p_work){
+    // all the entries of the work: those of its texts
+    QList<M1Store::Item_lv2*> l_entries;
+    QSet<unsigned long long> l_ids;
+    for(const M1Store::Item_lv2* l_text : workTexts(p_work)) collectEntries(l_text, l_entries, l_ids);
+
+    // sources, in order of first appearance
+    QStringList l_sources;
+    for(const M1Store::Item_lv2* l_entry : std::as_const(l_entries))
+        for(M1Store::Item_lv2_iterator l_it = l_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+            if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+               l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID)){
+                const QString l_source = l_it.at()->getTarget_lv2()->getField(M1Env::TEI_XMLID_ATTR_SIID);
+                if(!l_sources.contains(l_source)) l_sources.append(l_source);
+            }
+
+    QString l_work_key = p_work->getField(M1Env::TEI_XMLID_ATTR_SIID);
+    if(l_work_key.isEmpty()) l_work_key = QString("m1_work_%1").arg(p_work->item_id());
+    QList<QPair<QString, QString>> l_ret;
+    for(const QString& l_source : std::as_const(l_sources)){
+        QString l_div;
+        int l_n = 0;
+        for(const M1Store::Item_lv2* l_entry : std::as_const(l_entries)){
+            const QString l_tei = lexiconEntry(l_entry, l_n + 1, &l_source);
+            if(!l_tei.contains("<sense ")) continue;
+            l_n++;
+            l_div += "        " + l_tei + "\n";
+        }
+        if(l_n == 0) continue;
+        const QString l_xml_id = l_source.isEmpty() ? l_work_key + "_lexicon" : l_source;
+        l_ret.append({l_xml_id, QString(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<TEI xmlns=\"http://www.tei-c.org/ns/1.0\">\n"
+            "  <teiHeader>\n"
+            "    <fileDesc>\n"
+            "      <titleStmt>\n"
+            "        <title type=\"main\" xml:id=\"%1\">Lexicon of %2</title>\n"
+            "      </titleStmt>\n"
+            "      <publicationStmt><p>Exported from m1</p></publicationStmt>\n"
+            "      <sourceDesc>\n%3"
+            "      </sourceDesc>\n"
+            "    </fileDesc>\n"
+            "  </teiHeader>\n"
+            "  <text>\n"
+            "    <body>\n"
+            "      <div type=\"lexicon\">\n%4"
+            "      </div>\n"
+            "    </body>\n"
+            "  </text>\n"
+            "</TEI>\n").arg(l_xml_id.toHtmlEscaped(), QString(p_work->text()).toHtmlEscaped(), monogr(p_work, 4), l_div)});
+    }
     return l_ret;
 }

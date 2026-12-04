@@ -51,7 +51,17 @@ const QString& M1MidPlane::AIChatInterp::defaultInstructions(){
         "Accuracy: factual claims (dates, quotations, sources) must still be accurate. If the context says nothing "
         "on a point, say so rather than invent.\n"
         "\n"
-        "Grounding: where possible, ground your answer in the context and point to the relevant work or section.");
+        "Grounding: where possible, ground your answer in the context and point to the relevant work or section.\n"
+        "\n"
+        "Names and terms: use <name> and <term> only for the people, places, groups and concepts that have an entry in the "
+        "lexicon of the context documents (<div type=\"lexicon\">). Every time you use one, give it the key of that entry "
+        "in a @ref attribute: the @xml:id of the <entry>, copied exactly (for example <term ref=\"KEY\">...</term>). "
+        "Never use <name> or <term> without such a key, and never make up a key; if the context has no lexicon, do not use "
+        "<name> or <term> at all. For words and phrases in other languages, use <foreign xml:lang=\"...\"> instead; "
+        "for emphasis, <hi rend=\"...\">.\n"
+        "\n"
+        "Well-formed XML: close every element with the end tag of the same name, in the reverse order of opening "
+        "(<p>...<hi>...</hi>...</p>).");
     return ls_instructions;
 }
 
@@ -339,12 +349,16 @@ const QMap<QString, QStringList>& M1MidPlane::AIChatInterp::answerWhitelist(){
  * whitelisted elements and attributes (see answerWhitelist()), plain text only in the bibliographic leaf elements,
  * no text directly in structural elements, no reserved <div> types inside the answer
  *
- * What is left (keys, structure details) is checked by the importer itself (see appendCycle()).
+ * Keys: @xml:id is never allowed (no key may be created); @ref only on <name> and <term>, holding one of p_keys (the
+ * keys of the lexicon of the context, see contextLexicon()), with or without a leading '#'.
+ *
+ * What is left (structure details) is checked by the importer itself (see appendCycle()).
  * @param p_answer_xml the fragment as returned by the chatbot
  * @param p_errors receives the problems found (appended)
+ * @param p_keys the lexicon keys that @ref may hold (none --> no @ref at all)
  * @return true if the fragment is acceptable
  */
-bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, QStringList& p_errors){
+bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, QStringList& p_errors, const QSet<QString>& p_keys){
     static const QStringList l_leaf_tags = {"publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"};
     static const QStringList l_structural_tags = {"div", "list", "table", "row"};
     static const QStringList l_reserved_div_types = {"answer", "question", "cycle", "lexicon", "bibliography", "context"};
@@ -373,8 +387,19 @@ bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, 
             else{
                 for(const QXmlStreamAttribute& a : l_attr){
                     const QString l_attr_name = a.qualifiedName().toString();
-                    if(l_attr_name == "ref" || l_attr_name == "xml:id")
-                        p_errors.append(QString("%1: @%2 not allowed (no lexicon keys may be created or referenced)").arg(l_line, l_attr_name));
+                    if(l_attr_name == "xml:id")
+                        p_errors.append(QString("%1: @xml:id not allowed (no lexicon key may be created)").arg(l_line));
+                    else if(l_attr_name == "ref"){
+                        QString l_key = a.value().toString().trimmed();
+                        if(l_key.startsWith('#')) l_key.remove(0, 1);
+                        if(p_keys.isEmpty())
+                            p_errors.append(QString("%1: @ref not allowed (the context has no lexicon)").arg(l_line));
+                        else if(l_name != "name" && l_name != "term")
+                            p_errors.append(QString("%1: @ref only on <name> and <term>, not on <%2>").arg(l_line, l_name));
+                        else if(!p_keys.contains(l_key))
+                            p_errors.append(QString("%1: @ref=\"%2\" is not the @xml:id of an <entry> of the context lexicon "
+                                                    "(use an existing key exactly as written there, or no @ref)").arg(l_line, a.value().toString()));
+                    }
                     else if(!l_whitelist[l_name].contains(l_attr_name))
                         p_errors.append(QString("%1: attribute @%2 not allowed on <%3>").arg(l_line, l_attr_name, l_name));
                 }
@@ -402,14 +427,16 @@ bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, 
 
 /**
  * @brief The output format rules sent to the chatbot after the editable instructions, generated from answerWhitelist()
+ * @param p_with_keys the context has a lexicon: <name> and <term> may refer to its entries (@ref, see checkAnswerFragment())
  * @return the rules
  */
-QString M1MidPlane::AIChatInterp::outputRules(){
+QString M1MidPlane::AIChatInterp::outputRules(const bool p_with_keys){
     QString l_elements;
     const QMap<QString, QStringList>& l_whitelist = answerWhitelist();
     for(auto l_it = l_whitelist.cbegin(); l_it != l_whitelist.cend(); ++l_it){
         QStringList l_attr;
         for(const QString& a : l_it.value()) l_attr.append("@" + a);
+        if(p_with_keys && (l_it.key() == "name" || l_it.key() == "term")) l_attr.append("@ref");
         l_elements += QString("  <%1>%2\n").arg(l_it.key(), l_attr.isEmpty() ? QString() : " " + l_attr.join(" "));
     }
     return QString(
@@ -430,8 +457,12 @@ QString M1MidPlane::AIChatInterp::outputRules(){
         "titles of works: <title>.\n"
         "- <author>, <publisher>, <pubPlace>, <date>, <citedRange>, <biblScope> belong in a <bibl> and hold plain text only. "
         "Links: <ref target=\"URL\">text</ref>.\n"
-        "- Never use @xml:id or @ref.\n"
-        "- Escape & and < in text as &amp; and &lt;.\n").arg(l_elements);
+        "%2"
+        "- Escape & and < in text as &amp; and &lt;.\n").arg(l_elements,
+            p_with_keys ? QString("- Every <name> and <term> must carry the key of its entry in the lexicon of the CONTEXT DOCUMENTS "
+                                  "(<div type=\"lexicon\">): @ref=\"KEY\", KEY being the @xml:id of the <entry>, copied exactly "
+                                  "(one key only). Never invent a key. Never use @xml:id.\n")
+                        : QString("- Never use @xml:id or @ref.\n"));
 }
 
 /**
@@ -529,12 +560,14 @@ QString M1MidPlane::AIChatInterp::getHtmlVirtual(){
     const QList<Item_lv2*> l_cycles = cycles(chatLog());
     QString l_html = QString("<h1>%1</h1>\n<p style=\"text-align: center;\">AI chat (%2) &mdash; %3, thinking %4 &mdash; %5 cycle(s)</p>\n")
                          .arg(QString(m_myself->text()).toHtmlEscaped(), stateName(state()),
-                              m_myself->getField(M1Env::AICHAT_MODEL_SIID).toHtmlEscaped(),
+                              model().toHtmlEscaped(),
                               m_myself->getField(M1Env::AICHAT_THINKING_SIID).toHtmlEscaped())
                          .arg(l_cycles.size());
-    l_html += QString("<p style=\"font-size: small; color: #555;\">Totals: prompt %1 tokens (%2 cached), output %3 tokens, about $%4</p>\n")
-                  .arg(m_myself->getField(M1Env::AICHAT_PROMPT_TOKENS_SIID).toLongLong())
-                  .arg(m_myself->getField(M1Env::AICHAT_CACHED_TOKENS_SIID).toLongLong())
+    const qint64 l_prompt = m_myself->getField(M1Env::AICHAT_PROMPT_TOKENS_SIID).toLongLong();
+    const qint64 l_cached = m_myself->getField(M1Env::AICHAT_CACHED_TOKENS_SIID).toLongLong();
+    l_html += QString("<p style=\"font-size: small; color: #555;\">Totals: prompt %1 tokens (%2), output %3 tokens, about $%4</p>\n")
+                  .arg(l_prompt)
+                  .arg(l_prompt > 0 ? cacheShare(l_prompt, l_cached) : QString("none cached"))
                   .arg(m_myself->getField(M1Env::AICHAT_OUTPUT_TOKENS_SIID).toLongLong())
                   .arg(m_myself->getField(M1Env::AICHAT_COST_SIID).toDouble(), 0, 'f', 3);
     if(!l_cycles.isEmpty()) l_html += "<h2>Latest cycle</h2>\n" + getInterp(l_cycles.last())->baseText();
@@ -574,6 +607,18 @@ void M1MidPlane::AIChatInterp::closeChat(){
     m_myself->unsetType(l_state == State::Ongoing ? M1Env::AICHAT_ONGOING_SIID : M1Env::AICHAT_PRELAUNCH_SIID);
     m_myself->setType(M1Env::AICHAT_CLOSED_SIID);
     m_myself->setLMD2Now_lv1();
+}
+
+/**
+ * @brief The model of the chat: its AICMD field, or the default model of the settings file if it has none (or still
+ * holds the pseudo-model of the manual relay of the first versions, now removed)
+ * @return the model name
+ */
+QString M1MidPlane::AIChatInterp::model() const{
+    const QString l_model = m_myself->getField(M1Env::AICHAT_MODEL_SIID).trimmed();
+    if(l_model.isEmpty() || l_model == "Manual relay (clipboard)")
+        return M1Store::GeminiBackend::settings().value("gemini/default_model").toString();
+    return l_model;
 }
 
 /**
@@ -633,7 +678,9 @@ M1Store::Item_lv2* M1MidPlane::AIChatInterp::appendCycle(const QString& p_questi
         p_errors.append("the chat has no chat log text");
         return nullptr;
     }
-    if(!checkAnswerFragment(p_answer_xml, p_errors)) return nullptr;
+    const QMap<QString, Item_lv2*> l_known_entries = contextLexicon();
+    const QList<QString> l_key_list = l_known_entries.keys();
+    if(!checkAnswerFragment(p_answer_xml, p_errors, QSet<QString>(l_key_list.cbegin(), l_key_list.cend()))) return nullptr;
 
     const int l_n = nextCycleNumber(l_log);
     QTemporaryFile l_file;
@@ -653,7 +700,7 @@ M1Store::Item_lv2* M1MidPlane::AIChatInterp::appendCycle(const QString& p_questi
     l_file.close();
 
     try{
-        TEIInterface::appendToText(l_file.fileName(), l_log);
+        TEIInterface::appendToText(l_file.fileName(), l_log, l_known_entries);
     }
     catch(const M1Env::M1Exception& e){
         p_errors.append(TEIInterface::errors());
@@ -709,7 +756,8 @@ M1Store::Item_lv2* M1MidPlane::AIChatInterp::importCycle(const QString& p_questi
  * @return the system part
  */
 QString M1MidPlane::AIChatInterp::systemPrompt(){
-    QString l_ret = m_myself->getField(M1Env::AICHAT_INSTRUCTIONS_SIID).trimmed() + "\n\n" + outputRules();
+    const QString l_context = context();
+    QString l_ret = m_myself->getField(M1Env::AICHAT_INSTRUCTIONS_SIID).trimmed() + "\n\n" + outputRules(!lexiconKeys(l_context).isEmpty());
     const Item_lv2* l_example = exampleCycle();
     if(l_example != nullptr){
         QString l_question, l_answer;
@@ -718,33 +766,10 @@ QString M1MidPlane::AIChatInterp::systemPrompt(){
             l_ret += QString("\nEXAMPLE of an exchange: a question as the database sends it, then a well-formed answer\n%1\n%2\n")
                          .arg(l_question, l_answer);
     }
-    const QString l_context = context();
     if(l_context.length() > 0)
         l_ret += "\nCONTEXT DOCUMENTS (TEI): the material this conversation is about, one <div type=\"context\"> per document\n" + l_context;
     else
         l_ret += "\nCONTEXT DOCUMENTS: none for this conversation.\n";
-    return l_ret;
-}
-
-/**
- * @brief The whole request of the manual relay, to be pasted into a NEW chatbot conversation: system part,
- * conversation so far (all the cycles of the chat log) and the new question
- * @param p_question the new question (plain text)
- * @return the request
- */
-QString M1MidPlane::AIChatInterp::relayRequest(const QString& p_question){
-    QString l_ret = "=== INSTRUCTIONS ===\n" + systemPrompt();
-    const QList<Item_lv2*> l_cycles = cycles(chatLog());
-    if(!l_cycles.isEmpty()){
-        l_ret += "\n=== CONVERSATION SO FAR (oldest first) ===\n";
-        for(const Item_lv2* l_cycle : l_cycles){
-            QString l_question, l_answer;
-            cycleParts(l_cycle, l_question, l_answer);
-            l_ret += l_question + "\n" + l_answer + "\n\n";
-        }
-    }
-    l_ret += "\n=== NEW QUESTION ===\n" + questionToTei(p_question) +
-             "\n\nReply with the <div type=\"answer\"> element only.\n";
     return l_ret;
 }
 
@@ -779,6 +804,92 @@ void M1MidPlane::AIChatInterp::addUsage(const qint64 p_prompt, const qint64 p_ca
     m_myself->setFieldEdge(QString::number(m_myself->getField(M1Env::AICHAT_CACHED_TOKENS_SIID).toLongLong() + p_cached), M1Env::AICHAT_CACHED_TOKENS_SIID);
     m_myself->setFieldEdge(QString::number(m_myself->getField(M1Env::AICHAT_OUTPUT_TOKENS_SIID).toLongLong() + p_output), M1Env::AICHAT_OUTPUT_TOKENS_SIID);
     m_myself->setFieldEdge(QString::number(m_myself->getField(M1Env::AICHAT_COST_SIID).toDouble() + p_cost, 'f', 4), M1Env::AICHAT_COST_SIID);
+}
+
+/**
+ * @brief Counts the prompt tokens of the next request of the chat, its question aside: system part (instructions, rules,
+ * example, context) and the cycles so far (API countTokens, free). Result through tokensCounted()
+ */
+void M1MidPlane::AIChatInterp::countTokens(){
+    backend()->countTokens(model(), systemPrompt(), requestTurns(QString()));
+}
+
+/**
+ * @brief Describes a token count from countTokens(): the cost of that prompt for the first request, and for the next
+ * ones when the implicit cache applies (prices of the model of the chat, see GeminiBackend::prices())
+ * @param p_tokens the prompt tokens
+ * @return the description (HTML)
+ */
+QString M1MidPlane::AIChatInterp::tokenCountText(const qint64 p_tokens) const{
+    const QString l_model = model();
+    M1Store::GeminiBackend::Usage l_full;
+    l_full.m_prompt = p_tokens;
+    M1Store::GeminiBackend::Usage l_cached = l_full;
+    l_cached.m_cached = p_tokens;
+    QString l_ret = QString("Prompt so far (question aside): <b>%1 tokens</b>. Its cost: about $%2 when sent in full, "
+                            "about $%3 when it comes from the implicit cache (any request but the first, if they are close enough in time).")
+                        .arg(p_tokens)
+                        .arg(M1Store::GeminiBackend::cost(l_model, l_full), 0, 'f', 4)
+                        .arg(M1Store::GeminiBackend::cost(l_model, l_cached), 0, 'f', 4);
+    if(p_tokens < M1Store::GeminiBackend::MIN_CACHED_TOKENS)
+        l_ret += QString(" Below %1 tokens, there is no implicit cache.").arg(M1Store::GeminiBackend::MIN_CACHED_TOKENS);
+    const M1Store::GeminiBackend::Prices l_prices = M1Store::GeminiBackend::prices(l_model);
+    if(p_tokens > M1Store::GeminiBackend::LONG_PROMPT_TOKENS && l_prices.m_input_long >= 0)
+        l_ret += QString(" Above %1 tokens, the long-context prices apply.").arg(M1Store::GeminiBackend::LONG_PROMPT_TOKENS);
+    return l_ret;
+}
+
+/**
+ * @brief The share of a prompt taken from the implicit cache, as text
+ * @param p_prompt prompt tokens (cached ones included)
+ * @param p_cached cached prompt tokens
+ * @return e.g. "92% from cache", "" if p_prompt is 0
+ */
+QString M1MidPlane::AIChatInterp::cacheShare(const qint64 p_prompt, const qint64 p_cached){
+    if(p_prompt <= 0) return QString();
+    return QString("%1% from cache").arg(qRound(100.0 * double(p_cached) / double(p_prompt)));
+}
+
+/**
+ * @brief The keys of the lexicon of a context document: @xml:id of the <entry> elements of its <div type="lexicon">
+ * (see AIChatContextFolderInterp::buildContext())
+ * @param p_context the context TEI document
+ * @return the keys, in document order (a key exported twice --> listed twice)
+ */
+QStringList M1MidPlane::AIChatInterp::lexiconKeys(const QString& p_context){
+    static const QRegularExpression l_re("<entry n=\"\\d+\" xml:id=\"([^\"]*)\"");
+    QStringList l_ret;
+    QRegularExpressionMatchIterator l_it = l_re.globalMatch(p_context);
+    while(l_it.hasNext()){
+        QString l_key = l_it.next().captured(1);
+        l_key.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        l_ret.append(l_key);
+    }
+    return l_ret;
+}
+
+/**
+ * @brief The lexicon entries the answers may refer to (@ref of <name>/<term>): those of the lexicon of the context
+ * (see context(), lexiconKeys()), found again through the context folder (AIChatContextFolderInterp::lexiconEntries()).
+ * A key that is not unique (same key in several works) is left out, so that a reference is never ambiguous
+ * @return key --> lexicon entry
+ */
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::AIChatInterp::contextLexicon(){
+    QMap<QString, Item_lv2*> l_ret;
+    const QStringList l_keys = lexiconKeys(context());
+    std::shared_ptr<AIChatContextFolderInterp> l_folder = contextFolderInterp();
+    if(l_keys.isEmpty() || l_folder == nullptr) return l_ret;
+    QSet<QString> l_ambiguous;
+    for(const QString& l_key : l_keys) if(l_keys.count(l_key) > 1) l_ambiguous.insert(l_key);
+    const QSet<QString> l_wanted(l_keys.cbegin(), l_keys.cend());
+    for(Item_lv2* l_entry : l_folder->lexiconEntries()){
+        const QString l_key = l_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+        if(!l_wanted.contains(l_key) || l_ambiguous.contains(l_key)) continue;
+        if(l_ret.contains(l_key)) l_ambiguous.insert(l_key);
+        else l_ret.insert(l_key, l_entry);
+    }
+    for(const QString& l_key : std::as_const(l_ambiguous)) l_ret.remove(l_key);
+    return l_ret;
 }
 
 /**
@@ -823,6 +934,7 @@ M1Store::GeminiBackend* M1MidPlane::AIChatInterp::backend(){
             emit statusChanged(QString("Receiving: %1 characters, %2 tokens (thinking included)").arg(p_chars).arg(p_tokens));
         });
         connect(m_backend, &M1Store::GeminiBackend::finished, this, &AIChatInterp::onFinished);
+        connect(m_backend, &M1Store::GeminiBackend::tokensCounted, this, &AIChatInterp::tokensCounted);
         connect(m_backend, &M1Store::GeminiBackend::failed, this, &AIChatInterp::onFailed);
     }
     return m_backend;
@@ -869,7 +981,7 @@ void M1MidPlane::AIChatInterp::send(const QList<QPair<QString, QString>>& p_turn
     // busy first: generate() may fail at once (no API key, ...), failed() then ends the busy state
     setBusy(true);
     emit statusChanged(m_repair_sent ? "Invalid answer: repair request sent, waiting..." : "Request sent, waiting...");
-    backend()->generate(m_myself->getField(M1Env::AICHAT_MODEL_SIID), m_myself->getField(M1Env::AICHAT_THINKING_SIID),
+    backend()->generate(model(), m_myself->getField(M1Env::AICHAT_THINKING_SIID),
                         systemPrompt(), p_turns);
 }
 
@@ -901,7 +1013,7 @@ void M1MidPlane::AIChatInterp::onFinished(const QString& p_text, const M1Store::
     m_last_usage = p_usage;
     {
         M1Store::Transaction l_archive_tx(QString("AI chat usage: %1").arg(m_myself->text()));
-        addUsage(p_usage.m_prompt, p_usage.m_cached, p_usage.m_output + p_usage.m_thoughts, M1Store::GeminiBackend::cost(p_usage));
+        addUsage(p_usage.m_prompt, p_usage.m_cached, p_usage.m_output + p_usage.m_thoughts, M1Store::GeminiBackend::cost(model(), p_usage));
     }
     emit usageChanged();
 
@@ -1118,15 +1230,7 @@ QString M1MidPlane::AIChatContextFolderInterp::buildContext(QStringList& p_warni
     if(l_chat != nullptr) l_visited.insert(l_chat->item_id());     // a chat never exports itself
     QString l_divs;
     int l_n = 0;
-    // lexicon entries of the ticked elements (see lexiconElements()), in order of first occurrence
-    const QSet<unsigned long long> l_lexicon_ids = lexiconElements();
-    QList<Item_lv2*> l_entries;
-    QSet<unsigned long long> l_entry_ids;
     for(const Item_lv2* l_element : contextElements()){
-        if(l_lexicon_ids.contains(l_element->item_id())){
-            QSet<unsigned long long> l_lex_visited;
-            collectLexicon(l_element, l_lex_visited, l_entries, l_entry_ids);
-        }
         const QString l_tei = contextElementTei(l_element, 3, l_visited, p_warnings);
         if(l_tei.isEmpty()){
             p_warnings.append(QString("context element \"%1\" has nothing to export").arg(l_element->text()));
@@ -1134,6 +1238,7 @@ QString M1MidPlane::AIChatContextFolderInterp::buildContext(QStringList& p_warni
         }
         l_divs += QString("    <div type=\"context\" n=\"%1\">\n%2    </div>\n").arg(++l_n).arg(l_tei);
     }
+    const QList<Item_lv2*> l_entries = lexiconEntries();
     if(!l_entries.isEmpty()){
         l_divs += "    <div type=\"lexicon\">\n";
         for(int i = 0; i < l_entries.size(); i++) l_divs += "      " + entryTei(l_entries[i], i + 1) + "\n";
@@ -1144,6 +1249,23 @@ QString M1MidPlane::AIChatContextFolderInterp::buildContext(QStringList& p_warni
                    "<teiHeader><fileDesc><titleStmt><title>Context of the AI chat \"%1\"</title></titleStmt></fileDesc></teiHeader>\n"
                    "<text>\n  <body>\n%2  </body>\n</text>\n</TEI>\n")
         .arg(l_chat == nullptr ? QString() : QString(l_chat->text()).toHtmlEscaped(), l_divs);
+}
+
+/**
+ * @brief The lexicon entries of the context: those of the elements whose Lexicon box is ticked (see lexiconElements(),
+ * collectLexicon()), in order of first occurrence, without duplicates
+ * @return the entries
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::AIChatContextFolderInterp::lexiconEntries() const{
+    const QSet<unsigned long long> l_lexicon_ids = lexiconElements();
+    QList<Item_lv2*> l_entries;
+    QSet<unsigned long long> l_entry_ids;
+    for(const Item_lv2* l_element : contextElements())
+        if(l_lexicon_ids.contains(l_element->item_id())){
+            QSet<unsigned long long> l_lex_visited;
+            collectLexicon(l_element, l_lex_visited, l_entries, l_entry_ids);
+        }
+    return l_entries;
 }
 
 /**
@@ -1191,34 +1313,7 @@ void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_ite
  * @return the <entry>
  */
 QString M1MidPlane::AIChatContextFolderInterp::entryTei(const Item_lv2* p_entry, const int p_n){
-    // category: the lexicon folder the entry belongs to
-    QString l_category;
-    for(Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd() && l_category.isEmpty(); l_it.next())
-        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID))
-            for(const QString& l_cat : TEIInterface::lexiconCategoryList())
-                if(QString(l_it.at()->getTarget_lv2()->text()) == TEIInterface::lexiconFolderLabelOf(l_cat)){
-                    l_category = l_cat;
-                    break;
-                }
-    // lemma: the label without its "[category]" prefix
-    QString l_lemma = p_entry->text();
-    if(l_lemma.startsWith('[')) l_lemma = l_lemma.mid(l_lemma.indexOf(']') + 1).trimmed();
-    QString l_senses;
-    int l_sense_n = 0;
-    for(Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
-        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
-           l_it.at()->getTarget_lv2()->isOfType(M1Env::LEXICON_SENSE_SIID)){
-            const Item_lv2* l_sense = l_it.at()->getTarget_lv2();
-            QString l_n = l_sense->getField(M1Env::TEI_N_ATTR_SIID);
-            ++l_sense_n;
-            if(l_n.isEmpty()) l_n = QString::number(l_sense_n);
-            l_senses += QString("<sense n=\"%1\"><def>%2</def></sense>").arg(l_n.toHtmlEscaped(), QString(l_sense->text()).toHtmlEscaped());
-        }
-    return QString("<entry n=\"%1\" xml:id=\"%2\"%3><form type=\"lemma\"><orth>%4</orth></form>%5</entry>")
-        .arg(p_n)
-        .arg(p_entry->getField(M1Env::TEI_NAME_TERM_KEY_SIID).toHtmlEscaped(),
-             l_category.isEmpty() ? QString() : QString(" type=\"%1\"").arg(l_category.toHtmlEscaped()),
-             l_lemma.toHtmlEscaped(), l_senses);
+    return TEIExport::lexiconEntry(p_entry, p_n);
 }
 
 /** --------------------------------------------------------------- ExampleCycleInterp --------------------------------

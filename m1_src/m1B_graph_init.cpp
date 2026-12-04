@@ -169,10 +169,6 @@ M1Env::SpecialItemID M1Env::AICHAT_THINKING_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::AICHAT_EXAMPLE_SIID = G_NONEX_SI_ID;
 // [AICCN] AI chat: TEI context package frozen at Start Chat / Refresh Context
 M1Env::SpecialItemID M1Env::AICHAT_CONTEXT_SIID = G_NONEX_SI_ID;
-// [AICCI] AI chat: name of the explicit context cache, if any
-M1Env::SpecialItemID M1Env::AICHAT_CACHE_NAME_SIID = G_NONEX_SI_ID;
-// [AICCE] AI chat: expiry time of the explicit context cache (ISO 8601)
-M1Env::SpecialItemID M1Env::AICHAT_CACHE_EXPIRY_SIID = G_NONEX_SI_ID;
 // [AICPT] AI chat: total prompt tokens
 M1Env::SpecialItemID M1Env::AICHAT_PROMPT_TOKENS_SIID = G_NONEX_SI_ID;
 // [AICKT] AI chat: total cached prompt tokens
@@ -454,8 +450,6 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::AICHAT_THINKING_SIID = M1Store::StorageStatic::getSpecialID("AICTL");
     M1Env::AICHAT_EXAMPLE_SIID = M1Store::StorageStatic::getSpecialID("AICEX");
     M1Env::AICHAT_CONTEXT_SIID = M1Store::StorageStatic::getSpecialID("AICCN");
-    M1Env::AICHAT_CACHE_NAME_SIID = M1Store::StorageStatic::getSpecialID("AICCI");
-    M1Env::AICHAT_CACHE_EXPIRY_SIID = M1Store::StorageStatic::getSpecialID("AICCE");
     M1Env::AICHAT_PROMPT_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICPT");
     M1Env::AICHAT_CACHED_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICKT");
     M1Env::AICHAT_OUTPUT_TOKENS_SIID = M1Store::StorageStatic::getSpecialID("AICOT");
@@ -756,8 +750,6 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_THINKING_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICTL"), 4, 16, QChar('0')).arg("AICTL");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_EXAMPLE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICEX"), 4, 16, QChar('0')).arg("AICEX");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CONTEXT_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCN"), 4, 16, QChar('0')).arg("AICCN");
-    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHE_NAME_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCI"), 4, 16, QChar('0')).arg("AICCI");
-    qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHE_EXPIRY_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCE"), 4, 16, QChar('0')).arg("AICCE");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_PROMPT_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICPT"), 4, 16, QChar('0')).arg("AICPT");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_CACHED_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICKT"), 4, 16, QChar('0')).arg("AICKT");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_OUTPUT_TOKENS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICOT"), 4, 16, QChar('0')).arg("AICOT");
@@ -933,6 +925,34 @@ void M1Env::GraphInit::init_base(){
     M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "MSGLK", nullptr, "Messaging app links");
     // Phone number country code
     M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "PHNCC", nullptr, "Phone country code");
+    // AI chat state: pre-launch (set-up, not started yet)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH, "AI chat: pre-launch");
+    // AI chat state: ongoing conversation
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICON", M1Env::AICHAT_ONGOING_ICON_PATH, "AI chat: ongoing");
+    // AI chat state: closed (cannot be reopened)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICCL", M1Env::AICHAT_CLOSED_ICON_PATH, "AI chat: closed");
+    // AI chat: model name (e.g. gemini-4-carbon)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICMD", nullptr, "AI chat model");
+    // AI chat: system instructions
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICSI", nullptr, "AI chat system instructions");
+    // AI chat: thinking level (minimal/low/medium/high)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICTL", nullptr, "AI chat thinking level");
+    // AI chat: ItemID of the chosen example cycle
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICEX", nullptr, "AI chat example cycle");
+    // AI chat: TEI context package frozen at Start Chat / Refresh Context
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCN", nullptr, "AI chat context snapshot");
+    // AI chat: total prompt tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICPT", nullptr, "AI chat prompt tokens");
+    // AI chat: total cached prompt tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICKT", nullptr, "AI chat cached tokens");
+    // AI chat: total output (incl. thinking) tokens
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICOT", nullptr, "AI chat output tokens");
+    // AI chat: total estimated cost (USD)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCO", nullptr, "AI chat cost");
+    // AI chat: raw text of the last response
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICRR", nullptr, "AI chat raw response");
+    // AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICLX", nullptr, "AI chat lexicon elements");
 
     // creation of "Global graph root"
     qCDebug(g_cat_silence) << QString("Creating <[ROOT_]-Global graph root> item");
@@ -1660,6 +1680,21 @@ void M1Env::GraphInit::init_base(){
         M1Env::HL_QUOTE_ICON_PATH);
     l_txqte->setType("TYPE_");
 
+    // creation of "TEI <eg> (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[TEIEG]-TEI <eg> (type)> item");
+    M1Store::Item_lv2* l_teieg = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "TEI <eg> (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "TEIEG",
+        // icon path
+        M1Env::HL_QUOTE_ICON_PATH);
+    l_teieg->setType("TYPE_");
+
     // creation of "TEI <list> (type)"
     qCDebug(g_cat_silence) << QString("Creating <[TXLST]-TEI <list> (type)> item");
     M1Store::Item_lv2* l_txlst = M1Store::Item_lv2::getNew(
@@ -2031,6 +2066,53 @@ void M1Env::GraphInit::init_base(){
         M1Env::TEXT_WFW_FORM_ICON_PATH);
     l_wffrm->setType("TYPE_");
     l_wffrm->linkTo(l_txwkk, "BLNGS", nullptr, true);
+
+    // creation of "AI Chats Root (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[AICHT]-AI Chats Root (type)> item");
+    M1Store::Item_lv2* l_aicht = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "AI Chats Root (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "AICHT",
+        // icon path
+        M1Env::AICHAT_ICON_PATH);
+    l_aicht->setType("TYPE_");
+    l_aicht->linkTo(l_home, "BLNGS", nullptr, true);
+
+    // creation of "AI Chat Context Folder"
+    qCDebug(g_cat_silence) << QString("Creating <[AICFL]-AI Chat Context Folder> item");
+    M1Store::Item_lv2* l_aicfl = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "AI Chat Context Folder",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
+        // mnemonic
+        "AICFL",
+        // icon path
+        M1Env::AICHAT_CONTEXT_ICON_PATH);
+    l_aicfl->setType("TYPE_");
+
+    // creation of "Example Cycles (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[CYCEX]-Example Cycles (type)> item");
+    M1Store::Item_lv2* l_cycex = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "Example Cycles (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_ICON_TYPE,
+        // mnemonic
+        "CYCEX",
+        // icon path
+        M1Env::AICHAT_EXAMPLE_ICON_PATH);
+    l_cycex->setType("TYPE_");
+    l_cycex->linkTo(l_aicht, "BLNGS", nullptr, true);
 
     // creation of "Abbreviation"
     qCDebug(g_cat_silence) << QString("Creating <[ABBR_]-Abbreviation> item");
@@ -7672,124 +7754,10 @@ void M1Env::GraphInit::init_base(){
 }
 
 /**
- * @brief graph upgrade from version 1 to version 2
- */
-void M1Env::GraphInit::v_01_to_02(){
-    // creation of "TEI <eg> (type)"
-    qCDebug(g_cat_silence) << QString("Creating <[TEIEG]-TEI <eg> (type)> item");
-    M1Store::Item_lv2* l_teieg = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "TEI <eg> (type)",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "TEIEG",
-        // icon path
-        M1Env::HL_QUOTE_ICON_PATH);
-    l_teieg->setType("TYPE_");
-}
-
-/**
- * @brief graph upgrade from version 2 to version 3
- */
-void M1Env::GraphInit::v_02_to_03(){
-    // AI chat state: pre-launch (set-up, not started yet)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH, "AI chat: pre-launch");
-    // AI chat state: ongoing conversation
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICON", M1Env::AICHAT_ONGOING_ICON_PATH, "AI chat: ongoing");
-    // AI chat state: closed (cannot be reopened)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_IS_ICON_TYPE, "AICCL", M1Env::AICHAT_CLOSED_ICON_PATH, "AI chat: closed");
-    // AI chat: model name (e.g. gemini-4-carbon)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICMD", nullptr, "AI chat model");
-    // AI chat: system instructions
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICSI", nullptr, "AI chat system instructions");
-    // AI chat: thinking level (minimal/low/medium/high)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICTL", nullptr, "AI chat thinking level");
-    // AI chat: ItemID of the chosen example cycle
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICEX", nullptr, "AI chat example cycle");
-    // AI chat: TEI context package frozen at Start Chat / Refresh Context
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCN", nullptr, "AI chat context snapshot");
-    // AI chat: name of the explicit context cache, if any
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCI", nullptr, "AI chat cache name");
-    // AI chat: expiry time of the explicit context cache (ISO 8601)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCE", nullptr, "AI chat cache expiry");
-    // AI chat: total prompt tokens
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICPT", nullptr, "AI chat prompt tokens");
-    // AI chat: total cached prompt tokens
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICKT", nullptr, "AI chat cached tokens");
-    // AI chat: total output (incl. thinking) tokens
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICOT", nullptr, "AI chat output tokens");
-    // AI chat: total estimated cost (USD)
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICCO", nullptr, "AI chat cost");
-    // AI chat: raw text of the last response
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICRR", nullptr, "AI chat raw response");
-
-    // creation of "AI Chats Root (type)"
-    qCDebug(g_cat_silence) << QString("Creating <[AICHT]-AI Chats Root (type)> item");
-    M1Store::Item_lv2* l_aicht = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "AI Chats Root (type)",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "AICHT",
-        // icon path
-        M1Env::AICHAT_ICON_PATH);
-    l_aicht->setType("TYPE_");
-    l_aicht->linkTo(M1Store::Item_lv2::getExisting("HOME_"), "BLNGS", nullptr, true);
-
-    // creation of "AI Chat Context Folder"
-    qCDebug(g_cat_silence) << QString("Creating <[AICFL]-AI Chat Context Folder> item");
-    M1Store::Item_lv2* l_aicfl = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "AI Chat Context Folder",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_SELECTABLE,
-        // mnemonic
-        "AICFL",
-        // icon path
-        M1Env::AICHAT_CONTEXT_ICON_PATH);
-    l_aicfl->setType("TYPE_");
-
-    // creation of "Example Cycles (type)"
-    qCDebug(g_cat_silence) << QString("Creating <[CYCEX]-Example Cycles (type)> item");
-    M1Store::Item_lv2* l_cycex = M1Store::Item_lv2::getNew(
-        // vertex flags
-        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
-        // label
-        "Example Cycles (type)",
-        // Special Item flag
-        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE | M1Env::SI_IS_ICON_TYPE,
-        // mnemonic
-        "CYCEX",
-        // icon path
-        M1Env::AICHAT_EXAMPLE_ICON_PATH);
-    l_cycex->setType("TYPE_");
-    l_cycex->linkTo(l_aicht, "BLNGS", nullptr, true);
-}
-
-/**
- * @brief graph upgrade from version 3 to version 4
- */
-void M1Env::GraphInit::v_03_to_04(){
-    // AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
-    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "AICLX", nullptr, "AI chat lexicon elements");
-}
-
-/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
-        case 1: v_01_to_02(); break;
-        case 2: v_02_to_03(); break;
-        case 3: v_03_to_04(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7892,8 +7860,6 @@ int M1Env::GraphInit::refresh_icon_paths(){
     if(M1Store::StorageStatic::setIconPath("AICTL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICEX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICCN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
-    if(M1Store::StorageStatic::setIconPath("AICCI", M1Env::UNKOWN_ICON_PATH)) l_changed++;
-    if(M1Store::StorageStatic::setIconPath("AICCE", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICPT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICKT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICOT", M1Env::UNKOWN_ICON_PATH)) l_changed++;

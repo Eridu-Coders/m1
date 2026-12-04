@@ -4,6 +4,7 @@
 #include "m1A_env.h"
 #include "m1D_main_window.h"
 #include "m1D_edit_panel.h"
+#include "m1D_web_page.h"
 #include "m1D_tree_display.h"
 #include "m1D_fields_panel.h"
 #include "m1D_rollback_panel.h"
@@ -43,27 +44,17 @@ const int HTML_TAB_INDEX = 0;
 const int INIT_SIZE_X = 1200;
 const int INIT_SIZE_Y = 1000;
 
-namespace {
 /**
- * @brief page of the HTML view: clicks on internal links (host M1Env::INTERNAL_LINK_HOST) are handed to a callback
- * instead of being followed; every other navigation proceeds normally
+ * @brief Internal links (host M1Env::INTERNAL_LINK_HOST) go to the callback, deferred (the handler may reload this very
+ * page, which cannot be done from inside its navigation callback); the page does not navigate
  */
-class M1WebPage : public QWebEnginePage {
-    std::function<void(const QUrl&)> m_on_internal_link;
-public:
-    M1WebPage(std::function<void(const QUrl&)> p_on_internal_link, QObject* p_parent) :
-        QWebEnginePage(p_parent), m_on_internal_link(p_on_internal_link) {}
-protected:
-    bool acceptNavigationRequest(const QUrl& p_url, NavigationType p_type, bool p_is_main_frame) override {
-        if(p_url.host() == M1Env::INTERNAL_LINK_HOST){
-            // deferred: the handler reloads this very page (setHtml) -- not from inside its navigation callback
-            if(p_type == NavigationTypeLinkClicked)
-                QTimer::singleShot(0, this, [this, p_url](){m_on_internal_link(p_url);});
-            return false;
-        }
-        return QWebEnginePage::acceptNavigationRequest(p_url, p_type, p_is_main_frame);
+bool M1UI::WebPage::acceptNavigationRequest(const QUrl& p_url, NavigationType p_type, bool p_is_main_frame){
+    if(p_url.host() == M1Env::INTERNAL_LINK_HOST){
+        if(p_type == NavigationTypeLinkClicked)
+            QTimer::singleShot(0, this, [this, p_url](){m_on_internal_link(p_url);});
+        return false;
     }
-};
+    return QWebEnginePage::acceptNavigationRequest(p_url, p_type, p_is_main_frame);
 }
 
 M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
@@ -159,7 +150,7 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_central_widget->setSizes(QList<int>() << INIT_SIZE_X/3 << 2*(INIT_SIZE_X/3) + INIT_SIZE_X%3);
 
     m_web_view = new QWebEngineView(m_central_widget);
-    m_web_view->setPage(new M1WebPage([this](const QUrl& p_url){internalLinkClicked(p_url);}, m_web_view));
+    m_web_view->setPage(new M1UI::WebPage([this](const QUrl& p_url){internalLinkClicked(p_url);}, m_web_view));
     m_web_view->load(QUrl("https://www.deccanherald.com"));
     m_web_view->show();
     m_tab_widget->addTab(m_web_view, "HTML");
