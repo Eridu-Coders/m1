@@ -834,7 +834,7 @@ QList<M1MidPlane::LexiconEntryInterp::OccurrenceParagraph> M1MidPlane::LexiconEn
 /**
  * @brief HTML of occurrence paragraphs p_start to p_start + OCCURRENCE_PAGE - 1, each rendered as on its own page with the
  * occurrence(s) highlighted, followed by "Go to paragraph" / "Go to enclosing div" links; then, if more remain, a
- * "Next 10 occurrences" link (element id m1-more-occ) that MainWindow::internalLinkClicked() replaces with the next page
+ * "Next 10 occurrences" link (element id m1-more-occ) that is replaced with the next page (see internalLink())
  */
 QString M1MidPlane::LexiconEntryInterp::occurrencesHtml(int p_start){
     // computed by getHtmlVirtual() (the page these occurrences are appended to)
@@ -866,6 +866,25 @@ QString M1MidPlane::LexiconEntryInterp::occurrencesHtml(int p_start){
                       .arg(std::min<qsizetype>(OCCURRENCE_PAGE, l_paragraphs.size() - l_next))
                       .arg(l_paragraphs.size() - l_next);
     return l_html;
+}
+
+/**
+ * @brief "Next 10 occurrences" link (https://m1.invalid/occurrences/<entry ItemID>/<start>): the next occurrence
+ * paragraphs replace the link (element m1-more-occ), in place
+ * @param p_action "occurrences" (anything else is not handled)
+ * @param p_args [start]
+ * @param p_element_id receives "m1-more-occ"
+ * @param p_html receives the occurrence paragraphs (see occurrencesHtml())
+ * @return true if handled
+ */
+bool M1MidPlane::LexiconEntryInterp::internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html){
+    if(p_action != "occurrences" || p_args.size() != 1) return false;
+    bool l_ok = false;
+    const int l_start = p_args[0].toInt(&l_ok);
+    if(!l_ok) return false;
+    p_element_id = "m1-more-occ";
+    p_html = occurrencesHtml(l_start);
+    return true;
 }
 
 /**

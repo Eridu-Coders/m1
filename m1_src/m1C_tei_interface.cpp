@@ -4,7 +4,7 @@
 
 // #include <iostream>
 
-#include "m1B_tei_interface.h"
+#include "m1C_tei_interface.h"
 #include "m1A_env.h"
 #include "m1A_constants.h"
 #include "m1B_graph_init.h"
@@ -25,14 +25,14 @@ static const QSet<QString> g_opener_taking_tags = {
 // inline elements imported like <hi> (see loadTeiInternal())
 static const QSet<QString> g_hi_like_tags = {"hi", "foreign", "span", "formula", "code"};
 
-void M1Store::TEIInterface::init(){}
-void M1Store::TEIInterface::loadTei1(const QString& p_file_path){
+void M1MidPlane::TEIInterface::init(){}
+void M1MidPlane::TEIInterface::loadTei1(const QString& p_file_path){
     if(QFile::exists(p_file_path)){
         loadTeiInternal1(p_file_path);
     }
     else qCDebug(g_cat_tei) << p_file_path << " does not exist";
 }
-void M1Store::TEIInterface::loadTeiGeneric(const QString& p_file_path){
+void M1MidPlane::TEIInterface::loadTeiGeneric(const QString& p_file_path){
     if(QFile::exists(p_file_path)){
         loadTeiInternal(p_file_path);
     }
@@ -50,7 +50,7 @@ void M1Store::TEIInterface::loadTeiGeneric(const QString& p_file_path){
  * @param p_file_path the TEI file (a minimal header is enough)
  * @param p_text_root the existing text receiving the body
  */
-void M1Store::TEIInterface::appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root){
+void M1MidPlane::TEIInterface::appendToText(const QString& p_file_path, M1Store::Item_lv2* p_text_root){
     if(!QFile::exists(p_file_path)) throw M1Env::M1Exception(QString("%1 does not exist").arg(p_file_path), 1044);
     cm_append_root = p_text_root;
     try{
@@ -64,13 +64,13 @@ void M1Store::TEIInterface::appendToText(const QString& p_file_path, M1Store::It
 }
 
 /**
- * @brief M1Store::TEIInterface::loadTeiInternal1
+ * @brief M1MidPlane::TEIInterface::loadTeiInternal1
  *
  * Slokas (BG)
  *
  * @param p_full_load
  */
-void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_validate_only){
+void M1MidPlane::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_validate_only){
     // QXmlStreamReader l_xml;
     QFile l_fin_tei(p_file_path);
     qCDebug(g_cat_tei) << "Exists: " << l_fin_tei.exists();
@@ -189,14 +189,14 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
                 l_found_at_least_one_sloka = false;
                 qCDebug(g_cat_tei).noquote() << cm_indent << QString("<div1 type=%1> Chapter %2 start").arg(l_type).arg(cm_cur_chapter_number);
 
-                M1Store::TEIInterface::cm_cur_chapter_vertex = M1Store::Item_lv2::getNew(
+                M1MidPlane::TEIInterface::cm_cur_chapter_vertex = M1Store::Item_lv2::getNew(
                     // vertex flags
                     M1Env::FULL_VERTEX,
                     // label
                     QString("Chapter %1").arg(cm_cur_chapter_number));
                 cm_cur_chapter_vertex->setType(M1Env::TEXT_CHAPTER_SIID); //
                 cm_cur_chapter_vertex->setFieldEdge(QString("%1").arg(cm_cur_chapter_number), M1Env::TEXT_CHAP_NUMBER_SIID);
-                cm_text_root->linkTo(cm_cur_chapter_vertex, M1Store::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+                cm_text_root->linkTo(cm_cur_chapter_vertex, M1Store::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
             }
             else if(l_type == "lexicon"){
                 // lexicon start
@@ -323,7 +323,7 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
                 QString("Sloka %1.%2").arg(cm_cur_chapter_number).arg(cm_cur_sloka_number)); // TEXT_SLOKA_NUMBER_SIID
             cm_cur_sloka_vertex->setType(M1Env::SLOKA_SIID);
             cm_cur_sloka_vertex->setFieldEdge(QString("%1").arg(cm_cur_sloka_number), M1Env::TEXT_SLOKA_NUMBER_SIID);
-            cm_cur_chapter_vertex->linkTo(cm_cur_sloka_vertex, M1Store::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+            cm_cur_chapter_vertex->linkTo(cm_cur_sloka_vertex, M1Store::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         }
         // sloka sk text
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "l"){
@@ -348,7 +348,7 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
                 // label
                 QString("%1 । %2").arg(l_sloka_text1).arg(l_sloka_text2));
             l_sloka_line->setType(M1Env::TEXT_SLOKA_LINE_SIID);
-            cm_cur_sloka_vertex->linkTo(l_sloka_line, M1Store::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+            cm_cur_sloka_vertex->linkTo(l_sloka_line, M1Store::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         }
         // sloka transliteration
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "seg"){
@@ -367,7 +367,7 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
                     // label
                     l_trl_text);
                 l_sloka_transl->setType(M1Env::TEXT_SLOKA_TRANSLIT_SIID);
-                cm_cur_sloka_vertex->linkTo(l_sloka_transl, M1Store::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+                cm_cur_sloka_vertex->linkTo(l_sloka_transl, M1Store::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
             }
         }
         // div3 start (wfw, translation or commentaries block)
@@ -657,21 +657,21 @@ void M1Store::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool p_
  * @param p_ref value of @ref ("" if absent)
  * @return the key ("" if none)
  */
-QString M1Store::TEIInterface::setNameTermKey(M1Store::Item_lv2* p_chunk, const QString& p_xml_id, const QString& p_ref){
+QString M1MidPlane::TEIInterface::setNameTermKey(M1Store::Item_lv2* p_chunk, const QString& p_xml_id, const QString& p_ref){
     QString l_key = nameTermKey(p_xml_id, p_ref);
     if(l_key.length() > 0) p_chunk->setFieldEdge(l_key, M1Env::TEI_NAME_TERM_KEY_SIID);
     return l_key;
 }
 
 /**
- * @brief M1Store::TEIInterface::loadTeiInternal
+ * @brief M1MidPlane::TEIInterface::loadTeiInternal
  *
  * History textbook
  *
  * @param p_file_path
  * @param p_validate_only
  */
-void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_validate_only){
+void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_validate_only){
     qCDebug(g_cat_tei).noquote() << "loadTeiGeneric() loading file:" << p_file_path;
     // state left by a previous import in the same session (possibly aborted, possibly rolled back: no stale Item pointers)
     cm_warnings.clear();
@@ -932,7 +932,7 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "eg"){
             M1Store::Item_lv2* l_eg = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "<eg>");
             l_eg->setType(M1Env::TEXT_EG_SIID);
-            cm_tei_elements_stack.top().item()->linkTo(l_eg, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+            cm_tei_elements_stack.top().item()->linkTo(l_eg, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
             QString l_text = l_xml_reader.readElementText(QXmlStreamReader::IncludeChildElements);
             if(l_xml_reader.hasError()) throw M1Env::M1Exception(QString("<eg> could not be read: %1").arg(l_xml_reader.errorString()), 1045);
             // only the whitespace around the block goes (the line structure inside is kept)
@@ -1352,14 +1352,14 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
 
 // QString l_form_text = l_xml_reader.text().toString().trimmed();
 
-// void M1Store::TEIInterface::loadTei2(const QString& p_file_path){
+// void M1MidPlane::TEIInterface::loadTei2(const QString& p_file_path){
 //     qCDebug(g_cat_tei) << "Attempting to load" << p_file_path;
 //     if(QFile::exists(p_file_path)){
 //         loadTeiInternal2(p_file_path);
 //     }
 //     else qCDebug(g_cat_tei) << p_file_path << " does not exist";
 // }
-// void M1Store::TEIInterface::loadTei3(const QString& p_file_path){
+// void M1MidPlane::TEIInterface::loadTei3(const QString& p_file_path){
 //     qCDebug(g_cat_tei) << "Attempting to load" << p_file_path;
 //     if(QFile::exists(p_file_path)){
 //         loadTeiInternal3(p_file_path);
@@ -1368,11 +1368,11 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
 // }
 
 /**
- * @brief M1Store::TEIInterface::loadTeiInternal2
+ * @brief M1MidPlane::TEIInterface::loadTeiInternal2
  * @param p_file_path
  * @param p_validate_only
  */
-// void M1Store::TEIInterface::loadTeiInternal3(const QString& p_file_path, bool p_validate_only){
+// void M1MidPlane::TEIInterface::loadTeiInternal3(const QString& p_file_path, bool p_validate_only){
 //     // QXmlStreamReader l_xml;
 //     QFile l_fin_tei(p_file_path);
 //     qCDebug(g_cat_tei) << "Exists: " << l_fin_tei.exists();
@@ -1406,11 +1406,11 @@ void M1Store::TEIInterface::loadTeiInternal(const QString& p_file_path, bool p_v
 //     }
 // }
 // /**
-//  * @brief M1Store::TEIInterface::loadTeiInternal2
+//  * @brief M1MidPlane::TEIInterface::loadTeiInternal2
 //  * @param p_file_path
 //  * @param p_validate_only
 //  */
-// void M1Store::TEIInterface::loadTeiInternal2(const QString& p_file_path, bool p_validate_only){
+// void M1MidPlane::TEIInterface::loadTeiInternal2(const QString& p_file_path, bool p_validate_only){
 //     // QXmlStreamReader l_xml;
 //     QFile l_fin_tei(p_file_path);
 //     qCDebug(g_cat_tei) << "Exists: " << l_fin_tei.exists();

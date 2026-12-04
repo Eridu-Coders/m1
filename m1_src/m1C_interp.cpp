@@ -18,6 +18,9 @@
 #include <QComboBox>
 #include <QTextStream>
 #include "m1B_archive.h"
+#include "m1C_interp_aichat.h"
+#include "m1C_tei_interface.h"
+#include "m1C_tei_actions.h"
 
 // g_cat_interp_dev g_cat_tree_row
 // Q_LOGGING_CATEGORY(g_cat_interp_dev, "interp.dev") q_re_space
@@ -27,10 +30,17 @@ Q_LOGGING_CATEGORY(g_cat_interp_base, "interp.base")
 Q_LOGGING_CATEGORY(g_cat_interp_drag, "interp.drag")
 
 std::map<M1Env::ItemID, std::shared_ptr<M1MidPlane::Interp>> M1MidPlane::Interp::cm_interp_map;
+std::vector<M1MidPlane::Interp::ContextActionProvider> M1MidPlane::Interp::cm_context_action_providers;
 QString M1MidPlane::Interp::cm_html_template;
 
+/**
+ * @brief Initialization of the C level (called once the storage is open, before any other use of the C level): Interp
+ * cache and HTML template, then the initializations of the function-specific modules (TEI, AI chats, contacts, ...)
+ * and the registration of their context menu actions (see registerContextActions())
+ */
 void M1MidPlane::Interp::init(){
     cm_interp_map.clear();
+    cm_context_action_providers.clear();
 
     QString l_template_path = (fs::path(M1Store::STATIC_DATA_PATH) / fs::path(M1Store::INTERP_HTML_TEMPLATE)).c_str();
     qCDebug(g_cat_tmp_spotlight).noquote() << l_template_path;
@@ -44,6 +54,66 @@ void M1MidPlane::Interp::init(){
 
     // phone country codes list (Contact IDs)
     ContactIdInterp::loadCountryCodes();
+
+    // function-specific modules
+    TEIInterface::init();
+    TEIActions::init();
+    AIChatInterp::init();
+}
+
+/**
+ * @brief Tasks of the C level to be run once at startup, after the command line imports and before the UI is built
+ * (e.g. closing the stale AI chats)
+ */
+void M1MidPlane::Interp::startupTasks(){
+    // ongoing AI chats started more than 24 hours ago are closed (warning on stdout)
+    AIChatInterp::closeStaleChats();
+}
+
+/**
+ * @brief Registers context menu actions offered for items whatever their Interp class (e.g. "Create New Work" on any
+ * non-TEI vertex). Called by the function-specific modules from init(). Actions specific to one Interp class are added
+ * by its addContextActions() instead
+ * @param p_provider called each time a context menu is built (see buildContextActions())
+ */
+void M1MidPlane::Interp::registerContextActions(ContextActionProvider p_provider){
+    cm_context_action_providers.push_back(p_provider);
+}
+
+/**
+ * @brief Adds the function-specific actions to a tree row's context menu: those of the Interp itself (addContextActions()),
+ * then those of the registered providers (registerContextActions()), in registration order
+ * @param p_menu the menu
+ * @param p_interp Interp of the row's target (nullptr: nothing added)
+ * @param p_tree the tree the menu was opened from
+ */
+void M1MidPlane::Interp::buildContextActions(QMenu& p_menu, const std::shared_ptr<Interp>& p_interp, M1UI::TreeDisplay* p_tree){
+    if(p_interp == nullptr || p_interp->myself() == nullptr) return;
+    p_interp->addContextActions(p_menu, p_tree);
+    for(const ContextActionProvider& l_provider : cm_context_action_providers) l_provider(p_menu, p_interp, p_tree);
+}
+
+/**
+ * @brief Removes an item's Interp from the cache, so that the next getInterp() creates a new one: needed when a change
+ * of the item's types may change its Interp class (e.g. a cycle selected as an example cycle). Users of the old Interp
+ * (tree rows, ...) keep it until they release it
+ * @param p_id the item's ItemID
+ */
+void M1MidPlane::Interp::forget(M1Env::ItemID p_id){
+    cm_interp_map.erase(p_id);
+}
+
+/**
+ * @brief Click on an internal link of the HTML view other than an item link: https://m1.invalid/<action>/<this item's
+ * ItemID>/<args...>. The default implementation handles nothing
+ * @param p_action first part of the link path
+ * @param p_args the parts of the path after the ItemID
+ * @param p_element_id receives the HTML id of the element of the current page to be replaced
+ * @param p_html receives the HTML replacing that element
+ * @return true if the link was handled (p_element_id and p_html set)
+ */
+bool M1MidPlane::Interp::internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html){
+    return false;
 }
 /** --------------------------------------------------------------- Interp Root Class ---------------------------------
  * @brief M1MidPlane::Interp::getInterp
@@ -78,6 +148,8 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             //if((l_interp_raw = AutoInterp::getOneIfMatch(p_myself)) != nullptr) break;
             // else if((l_interp_raw = FieldInterp::getOneIfMatch(p_myself)) != nullptr) break; DustbinInterp
             if((l_interp_raw = FieldInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = AIChatInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = AIChatContextFolderInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = TextInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = WorkInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = RoleInterp::getOneIfMatch(p_myself)) != nullptr) break;
@@ -99,6 +171,7 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             else if((l_interp_raw = HighlightCategory::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = DustbinInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = TEI_ParagraphInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = ExampleCycleInterp::getOneIfMatch(p_myself)) != nullptr) break; // before TEI_DivInterp
             else if((l_interp_raw = TEI_DivInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = TEI_ChunkInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = TEI_TableInterp::getOneIfMatch(p_myself)) != nullptr) break;
@@ -173,7 +246,7 @@ QString M1MidPlane::Interp::dbgMapContents(bool p_html){
 void M1MidPlane::Interp::garbageCollect(){
     // for (auto it = students.begin(); it != students.end(); )
     for(auto l_it = cm_interp_map.begin(); l_it != cm_interp_map.end();)
-        if(l_it->second.use_count() == 1){
+        if(l_it->second.use_count() == 1 && !l_it->second->keepInCache()){
             qCDebug(g_cat_tmp_spotlight()) << "Garbage collecting" << l_it->second->dbgOneLiner();
             l_it = cm_interp_map.erase(l_it);
         }
@@ -184,12 +257,15 @@ void M1MidPlane::Interp::garbageCollect(){
  * @brief Completely empty the Interp cache (cm_interp_map)
  *
  * Interps still referenced elsewhere (e.g. by existing TreeRows) survive until those references are released;
- * all subsequent getInterp() calls create fresh Interps.
+ * all subsequent getInterp() calls create fresh Interps. Exception: the Interps whose keepInCache() is true stay in the
+ * cache (e.g. an AI chat awaiting an answer).
  */
 void M1MidPlane::Interp::clearCache(){
     qCDebug(g_cat_tmp_spotlight()) << "Clearing Interp cache" << cm_interp_map.size();
     invalidateAllCaches();
-    cm_interp_map.clear();
+    for(auto l_it = cm_interp_map.begin(); l_it != cm_interp_map.end();)
+        if(l_it->second->keepInCache()) ++l_it;
+        else l_it = cm_interp_map.erase(l_it);
 }
 
 // QString M1MidPlane::Interp::cm_html_template =

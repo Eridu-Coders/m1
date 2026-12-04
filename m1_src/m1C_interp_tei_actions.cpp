@@ -1,0 +1,625 @@
+#include "m1C_tei_actions.h"
+#include "m1C_tei_interface.h"
+#include "m1C_interp.h"
+#include "m1D_tree_display.h"
+#include "m1D_main_window.h"
+#include "m1A_env.h"
+#include "m1B_graph_init.h"
+#include "m1B_lv2_iterators.h"
+#include "m1B_archive.h"
+
+#include <QMenu>
+#include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QSpinBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QCheckBox>
+#include <QListWidget>
+#include <QFileDialog>
+#include <QCollator>
+#include <QFileInfo>
+#include <QApplication>
+#include <QStatusBar>
+#include <QRegularExpression>
+
+Q_LOGGING_CATEGORY(g_cat_tei_actions, "interp.tei_actions")
+
+/**
+ * @brief M1MidPlane::TEIActions::init - registers the TEI actions that apply to non-TEI vertices (see
+ * Interp::registerContextActions()): "Create New Work" on any vertex outside TEI data, "Import TEI XML Text" on folders
+ */
+void M1MidPlane::TEIActions::init(){
+    Interp::registerContextActions([](QMenu& p_menu, const std::shared_ptr<Interp>& p_interp, M1UI::TreeDisplay* p_tree){
+        M1Store::Item_lv2* l_target = p_interp->myself();
+        if(!l_target->isFullVertex() || isTeiNode(l_target)) return;
+        QObject::connect(p_menu.addAction("Create New Work"), &QAction::triggered, p_tree, [l_target, p_tree](){createWork(l_target, p_tree);});
+    });
+    Interp::registerContextActions([](QMenu& p_menu, const std::shared_ptr<Interp>& p_interp, M1UI::TreeDisplay* p_tree){
+        M1Store::Item_lv2* l_target = p_interp->myself();
+        if(!l_target->isFullVertex() || !l_target->isOfType(M1Env::FOLDER_SIID)) return;
+        // as the -t option, the Works placed under the folder
+        QObject::connect(p_menu.addAction("Import TEI XML Text"), &QAction::triggered, p_tree, [l_target, p_tree](){importTeiText(l_target, p_tree);});
+    });
+}
+
+/**
+ * @brief M1MidPlane::WorkInterp::addContextActions - "Create New Text", "Add Author"
+ */
+void M1MidPlane::WorkInterp::addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_work = m_myself;
+    QObject::connect(p_menu.addAction("Create New Text"), &QAction::triggered, p_tree, [l_work, p_tree](){TEIActions::createText(l_work, p_tree);});
+    QObject::connect(p_menu.addAction("Add Author"), &QAction::triggered, p_tree, [l_work, p_tree](){TEIActions::addWorkAuthor(l_work, p_tree);});
+}
+
+/**
+ * @brief M1MidPlane::TextInterp::addContextActions - "Add New <div>"
+ */
+void M1MidPlane::TextInterp::addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_text = m_myself;
+    QObject::connect(p_menu.addAction("Add New <div>"), &QAction::triggered, p_tree, [l_text, p_tree](){TEIActions::createDiv(l_text, p_tree);});
+}
+
+/**
+ * @brief M1MidPlane::TEI_DivInterp::addContextActions - "Add New <div>", "Create <p>"
+ */
+void M1MidPlane::TEI_DivInterp::addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_div = m_myself;
+    QObject::connect(p_menu.addAction("Add New <div>"), &QAction::triggered, p_tree, [l_div, p_tree](){TEIActions::createDiv(l_div, p_tree);});
+    QObject::connect(p_menu.addAction("Create <p>"), &QAction::triggered, p_tree, [l_div, p_tree](){TEIActions::createParagraph(l_div, p_tree);});
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::createDiv - context menu "Add New <div>" on a text or a <div>
+ *
+ * The new <div> is added at the bottom of its parent, with the same structure as the TEI importer produces
+ * (TEIInterface::create_div() / create_chunk()): <div> vertex (@type, @n fields) owning a <head> chunk which
+ * owns a Characters chunk holding the heading text, optionally ("Create First Paragraph" box) followed by a <p>
+ * owning a "New Chunk" Characters chunk.
+ * @type: "chapter" under a text, "section" under a chapter,
+ * "subsection" further down
+ */
+void M1MidPlane::TEIActions::createDiv(M1Store::Item_lv2* p_parent, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_parent = p_parent;
+    if(l_parent == nullptr) return;
+
+    QString l_type;
+    if(l_parent->isOfType(M1Env::TEXT_SIID)) l_type = "chapter";
+    else if(l_parent->isOfType(M1Env::TEXT_DIV_SIID))
+        l_type = l_parent->getField(M1Env::TEI_TYPE_ATTR_SIID) == "chapter" ? "section" : "subsection";
+    else return;
+
+    // default @n: number of the existing (live) <div> children + 1
+    int l_div_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = l_parent->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_DIV_SIID))
+            l_div_count++;
+
+    // form: @n + heading
+    QDialog l_dialog(p_tree);
+    l_dialog.setWindowTitle(QString("New <div type=\"%1\">").arg(l_type));
+    QFormLayout* l_form = new QFormLayout(&l_dialog);
+    QLabel* l_parent_label = new QLabel(&l_dialog);
+    l_parent_label->setTextFormat(Qt::PlainText);
+    l_parent_label->setText(QString(l_parent->text()));
+    l_form->addRow("Parent:", l_parent_label);
+    l_form->addRow("@type:", new QLabel(l_type, &l_dialog));
+    QSpinBox* l_n = new QSpinBox(&l_dialog);
+    l_n->setRange(1, 999);
+    l_n->setValue(std::min(999, l_div_count + 1));
+    l_form->addRow("@n:", l_n);
+    QLineEdit* l_heading = new QLineEdit(&l_dialog);
+    l_heading->setMinimumWidth(400);
+    l_form->addRow("Heading:", l_heading);
+    QCheckBox* l_with_para = new QCheckBox("Create First Paragraph", &l_dialog);
+    l_with_para->setChecked(true);
+    l_form->addRow(l_with_para);
+    QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+    QPushButton* l_create = l_buttons->addButton("Create", QDialogButtonBox::AcceptRole);
+    l_create->setDefault(true);
+    l_create->setEnabled(false);
+    l_form->addRow(l_buttons);
+    QObject::connect(l_heading, &QLineEdit::textChanged, l_create, [l_create](const QString& p_text){ l_create->setEnabled(!p_text.trimmed().isEmpty()); });
+    QObject::connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+    QObject::connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+    l_heading->setFocus();
+    if(l_dialog.exec() != QDialog::Accepted) return;
+
+    const QString l_div_n = QString::number(l_n->value());
+    const QString l_heading_text = l_heading->text().trimmed();
+    const bool l_create_para = l_with_para->isChecked();
+    if(l_heading_text.isEmpty()) return;
+    qCDebug(g_cat_tei_actions) << "New <div>" << l_type << l_div_n << l_heading_text << "under" << l_parent->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx(QString("New <div> %1 %2").arg(l_type).arg(l_div_n));
+
+        // <div>
+        M1Store::Item_lv2* l_div = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("type=[%1] n=%2").arg(l_type).arg(l_div_n));
+        l_div->setType(M1Env::TEXT_DIV_SIID);
+        l_parent->linkTo(l_div, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+        l_div->setFieldEdge(l_type, M1Env::TEI_TYPE_ATTR_SIID);
+        l_div->setFieldEdge(l_div_n, M1Env::TEI_N_ATTR_SIID);
+
+        // <head>
+        M1Store::Item_lv2* l_head = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Heading");
+        l_head->setType(M1Env::TEXT_CHUNK_SIID);
+        l_head->setFieldEdge("head", M1Env::TEI_TAG_NAME_SIID);
+        l_div->linkTo(l_head, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+        // heading text
+        M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_heading_text);
+        l_chars->setType(M1Env::TEXT_CHUNK_SIID);
+        l_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+        l_head->linkTo(l_chars, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+        // optional first <p>, holding a "New Chunk" Characters chunk
+        if(l_create_para){
+            M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Paragraph 1");
+            l_para->setType(M1Env::TEXT_PARA_SIID);
+            l_div->linkTo(l_para, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+            M1Store::Item_lv2* l_para_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "New Chunk");
+            l_para_chars->setType(M1Env::TEXT_CHUNK_SIID);
+            l_para_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+            l_para->linkTo(l_para_chars, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+        }
+    }
+    // full refresh: the parent's Interp (child list) is cached
+    p_tree->mainWindow()->refresh();
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::createParagraph - context menu "Create <p>" on a <div>
+ *
+ * The new <p> is added at the bottom of the <div>, with the same structure as the TEI importer produces
+ * (TEIInterface::create_paragraph_quote() / create_chunk()): <p> vertex owning a single Characters chunk
+ * reading "[New Paragraph]"
+ */
+void M1MidPlane::TEIActions::createParagraph(M1Store::Item_lv2* p_div, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_div = p_div;
+    if(l_div == nullptr || !l_div->isOfType(M1Env::TEXT_DIV_SIID)) return;
+
+    // label "Paragraph <k>": k = number of the existing (live) <p> children + 1
+    int l_p_count = 0;
+    for(M1Store::Item_lv2_iterator l_it = l_div->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_PARA_SIID))
+            l_p_count++;
+
+    qCDebug(g_cat_tei_actions) << "New <p> under" << l_div->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx("New <p>");
+
+        M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("Paragraph %1").arg(l_p_count + 1));
+        l_para->setType(M1Env::TEXT_PARA_SIID);
+        l_div->linkTo(l_para, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+
+        M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "[New Paragraph]");
+        l_chars->setType(M1Env::TEXT_CHUNK_SIID);
+        l_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+        l_para->linkTo(l_chars, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+    }
+    // full refresh: the <div>'s Interp (child list) is cached
+    p_tree->mainWindow()->refresh();
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::isTeiNode - true if the vertex is part of a TEI work (work, subtitle, text, div, p, chunk, ..., lexicon folder/entry/sense)
+ */
+bool M1MidPlane::TEIActions::isTeiNode(const M1Store::Item_lv2* p_vertex){
+    if(p_vertex == nullptr || !p_vertex->isFullVertex()) return false;
+    static const QList<M1Env::SpecialItemID*> ls_tei_types{
+        &M1Env::WORKS_SIID, &M1Env::SUBTITLE_SIID, &M1Env::TEXT_SIID, &M1Env::TEXT_DIV_SIID, &M1Env::TEXT_PARA_SIID,
+        &M1Env::TEXT_CHUNK_SIID, &M1Env::TEXT_TABLE_SIID, &M1Env::TEXT_ROW_SIID, &M1Env::TEXT_CELL_SIID,
+        &M1Env::TEXT_FIGURE_SIID, &M1Env::TEXT_QUOTE_SIID, &M1Env::TEXT_EG_SIID, &M1Env::TEXT_LIST_SIID, &M1Env::TEXT_ITEM_SIID,
+        &M1Env::LEXICON_ENTRY_SIID, &M1Env::LEXICON_FOLDR_SIID, &M1Env::LEXICON_SENSE_SIID};
+    for(M1Env::SpecialItemID* l_type : ls_tei_types)
+        if(p_vertex->isOfType(*l_type)) return true;
+    return false;
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::createEmptyText - creates an empty TEI text belonging to a work (to be called inside a Transaction)
+ *
+ * Same structure as the TEI importer produces: text --BLNGS--> work (text at the bottom of the work),
+ * text --OWNS--> <div type="chapter" n="1"> --OWNS--> <head> --OWNS--> Characters chunk (p_head),
+ * then, if p_with_para, <div> --OWNS--> <p> --OWNS--> Characters chunk "New Chunk"
+ */
+void M1MidPlane::TEIActions::createEmptyText(M1Store::Item_lv2* p_work, const QString& p_title, const QString& p_head, bool p_with_para){
+    using M1Store::InsertionPoint;
+
+    // text root
+    M1Store::Item_lv2* l_text = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_title);
+    l_text->setType(M1Env::TEXT_SIID);
+    l_text->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+
+    // <div>
+    M1Store::Item_lv2* l_div = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "type=[chapter] n=1");
+    l_div->setType(M1Env::TEXT_DIV_SIID);
+    l_text->linkTo(l_div, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    l_div->setFieldEdge("chapter", M1Env::TEI_TYPE_ATTR_SIID);
+    l_div->setFieldEdge("1", M1Env::TEI_N_ATTR_SIID);
+
+    // <head>
+    M1Store::Item_lv2* l_head = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Heading");
+    l_head->setType(M1Env::TEXT_CHUNK_SIID);
+    l_head->setFieldEdge("head", M1Env::TEI_TAG_NAME_SIID);
+    l_div->linkTo(l_head, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+
+    M1Store::Item_lv2* l_head_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_head);
+    l_head_chars->setType(M1Env::TEXT_CHUNK_SIID);
+    l_head_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+    l_head->linkTo(l_head_chars, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+
+    // optional first <p>
+    if(!p_with_para) return;
+    M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Paragraph 1");
+    l_para->setType(M1Env::TEXT_PARA_SIID);
+    l_div->linkTo(l_para, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+
+    M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "New Chunk");
+    l_chars->setType(M1Env::TEXT_CHUNK_SIID);
+    l_chars->setFieldEdge("Characters", M1Env::TEI_TAG_NAME_SIID);
+    l_para->linkTo(l_chars, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+}
+
+/**
+ * @brief adds the "text title" + "<head> title" + "Create First Paragraph" rows of the new work / new text forms
+ */
+static void addTextRows(QDialog* p_dialog, QFormLayout* p_form, QLineEdit** p_text_title, QLineEdit** p_head_title, QCheckBox** p_with_para){
+    *p_text_title = new QLineEdit(p_dialog);
+    (*p_text_title)->setMinimumWidth(400);
+    p_form->addRow("Text title:", *p_text_title);
+    *p_head_title = new QLineEdit(p_dialog);
+    (*p_head_title)->setMinimumWidth(400);
+    p_form->addRow("First div:", *p_head_title);
+    *p_with_para = new QCheckBox("Create First Paragraph", p_dialog);
+    (*p_with_para)->setChecked(true);
+    p_form->addRow(*p_with_para);
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::createWork - context menu "Create New Work" on a non-TEI vertex
+ *
+ * Form: work title (label) + subtitle (TXTST vertex owned by the work) + "Create Empty Text" (text title + <head> title,
+ * see createEmptyText()) + "Create Lexicon Folders" (same folders as the TEI importer creates, see TEIInterface::loadLexicon()).
+ * The work is owned by the clicked vertex (unless it is the Works type vertex itself, which already lists it through ITO)
+ */
+void M1MidPlane::TEIActions::createWork(M1Store::Item_lv2* p_parent, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_parent = p_parent;
+    if(l_parent == nullptr || !l_parent->isFullVertex()) return;
+
+    QDialog l_dialog(p_tree);
+    l_dialog.setWindowTitle("New Work");
+    QFormLayout* l_form = new QFormLayout(&l_dialog);
+    QLabel* l_parent_label = new QLabel(&l_dialog);
+    l_parent_label->setTextFormat(Qt::PlainText);
+    l_parent_label->setText(QString(l_parent->text()));
+    l_form->addRow("Parent:", l_parent_label);
+    QLineEdit* l_title = new QLineEdit(&l_dialog);
+    l_title->setMinimumWidth(400);
+    l_form->addRow("Work title:", l_title);
+    QLineEdit* l_subtitle = new QLineEdit(&l_dialog);
+    l_form->addRow("Subtitle:", l_subtitle);
+    QCheckBox* l_with_text = new QCheckBox("Create Empty Text", &l_dialog);
+    l_form->addRow(l_with_text);
+    QCheckBox* l_with_lexicon = new QCheckBox("Create Lexicon Folders", &l_dialog);
+    l_form->addRow(l_with_lexicon);
+    QLineEdit* l_text_title = nullptr;
+    QLineEdit* l_head_title = nullptr;
+    QCheckBox* l_with_para = nullptr;
+    addTextRows(&l_dialog, l_form, &l_text_title, &l_head_title, &l_with_para);
+    l_form->setRowVisible(l_text_title, false);
+    l_form->setRowVisible(l_head_title, false);
+    l_form->setRowVisible(l_with_para, false);
+    QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+    QPushButton* l_create = l_buttons->addButton("Create", QDialogButtonBox::AcceptRole);
+    l_create->setDefault(true);
+    l_create->setEnabled(false);
+    l_form->addRow(l_buttons);
+
+    auto l_validate = [=](){
+        bool l_ok = !l_title->text().trimmed().isEmpty();
+        if(l_with_text->isChecked())
+            l_ok = l_ok && !l_text_title->text().trimmed().isEmpty() && !l_head_title->text().trimmed().isEmpty();
+        l_create->setEnabled(l_ok);
+    };
+    QObject::connect(l_title, &QLineEdit::textChanged, &l_dialog, l_validate);
+    QObject::connect(l_text_title, &QLineEdit::textChanged, &l_dialog, l_validate);
+    QObject::connect(l_head_title, &QLineEdit::textChanged, &l_dialog, l_validate);
+    QObject::connect(l_with_text, &QCheckBox::toggled, &l_dialog, [=, &l_dialog](bool p_checked){
+        l_form->setRowVisible(l_text_title, p_checked);
+        l_form->setRowVisible(l_head_title, p_checked);
+        l_form->setRowVisible(l_with_para, p_checked);
+        l_dialog.adjustSize();
+        l_validate();
+    });
+    QObject::connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+    QObject::connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+    l_title->setFocus();
+    if(l_dialog.exec() != QDialog::Accepted) return;
+
+    const QString l_title_text = l_title->text().trimmed();
+    const QString l_subtitle_text = l_subtitle->text().trimmed();
+    const bool l_create_text = l_with_text->isChecked();
+    const QString l_text_title_text = l_text_title->text().trimmed();
+    const QString l_head_title_text = l_head_title->text().trimmed();
+    if(l_title_text.isEmpty() || (l_create_text && (l_text_title_text.isEmpty() || l_head_title_text.isEmpty()))) return;
+    qCDebug(g_cat_tei_actions) << "New work" << l_title_text << "under" << l_parent->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx(QString("New work %1").arg(l_title_text));
+        using M1Store::InsertionPoint;
+
+        M1Store::Item_lv2* l_work = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_title_text);
+        l_work->setType(M1Env::WORKS_SIID);
+        if(l_parent->item_id() != M1Store::Item_lv2::getExisting(M1Env::WORKS_SIID)->item_id())
+            l_parent->linkTo(l_work, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+
+        // lexicon folders: "Lexicon" FOLDR at the top of the work
+        if(l_with_lexicon->isChecked()) TEIInterface::createLexiconFolders(l_work);
+
+        // subtitle: right below the auto edge, i.e. above the lexicon folder
+        if(!l_subtitle_text.isEmpty()){
+            M1Store::Item_lv2* l_sub = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_subtitle_text);
+            l_sub->setType(M1Env::SUBTITLE_SIID);
+            // descending edge (OWNS) below the auto edge of the work, ascending one (BLNGS) above that of the subtitle
+            l_work->linkTo(l_sub, M1Env::OWNS_SIID, InsertionPoint::below_auto, InsertionPoint::at_top);
+        }
+
+        if(l_create_text) createEmptyText(l_work, l_text_title_text, l_head_title_text, l_with_para->isChecked());
+    }
+    p_tree->mainWindow()->refresh();
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::createText - context menu "Create New Text" on a work: empty text (see createEmptyText())
+ */
+void M1MidPlane::TEIActions::createText(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_work = p_work;
+    if(l_work == nullptr || !l_work->isFullVertex() || !l_work->isOfType(M1Env::WORKS_SIID)) return;
+
+    QDialog l_dialog(p_tree);
+    l_dialog.setWindowTitle("New Text");
+    QFormLayout* l_form = new QFormLayout(&l_dialog);
+    QLabel* l_work_label = new QLabel(&l_dialog);
+    l_work_label->setTextFormat(Qt::PlainText);
+    l_work_label->setText(QString(l_work->text()));
+    l_form->addRow("Work:", l_work_label);
+    QLineEdit* l_text_title = nullptr;
+    QLineEdit* l_head_title = nullptr;
+    QCheckBox* l_with_para = nullptr;
+    addTextRows(&l_dialog, l_form, &l_text_title, &l_head_title, &l_with_para);
+    QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+    QPushButton* l_create = l_buttons->addButton("Create", QDialogButtonBox::AcceptRole);
+    l_create->setDefault(true);
+    l_create->setEnabled(false);
+    l_form->addRow(l_buttons);
+
+    auto l_validate = [=](){
+        l_create->setEnabled(!l_text_title->text().trimmed().isEmpty() && !l_head_title->text().trimmed().isEmpty());
+    };
+    QObject::connect(l_text_title, &QLineEdit::textChanged, &l_dialog, l_validate);
+    QObject::connect(l_head_title, &QLineEdit::textChanged, &l_dialog, l_validate);
+    QObject::connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+    QObject::connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+    l_text_title->setFocus();
+    if(l_dialog.exec() != QDialog::Accepted) return;
+
+    const QString l_text_title_text = l_text_title->text().trimmed();
+    const QString l_head_title_text = l_head_title->text().trimmed();
+    if(l_text_title_text.isEmpty() || l_head_title_text.isEmpty()) return;
+    qCDebug(g_cat_tei_actions) << "New text" << l_text_title_text << "in" << l_work->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx(QString("New text %1").arg(l_text_title_text));
+        createEmptyText(l_work, l_text_title_text, l_head_title_text, l_with_para->isChecked());
+    }
+    p_tree->mainWindow()->refresh();
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::addWorkAuthor - context menu "Add Author" on a work: work --Written by--> Person
+ *
+ * The Person is picked in a list of all the Person nodes (PERSN instances) that are not yet authors of the work, filtered
+ * by a search text: every word of it must appear (case-insensitive) in the search string of the Person (label + fields,
+ * see Item_lv2::updateSearchStringFromFields()), or in its label if it has none. Sequential search (no index yet)
+ */
+void M1MidPlane::TEIActions::addWorkAuthor(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_work = p_work;
+    if(l_work == nullptr || !l_work->isFullVertex() || !l_work->isOfType(M1Env::WORKS_SIID)) return;
+
+    // current authors (excluded from the list)
+    QSet<M1Env::ItemID> l_authors;
+    for(M1Store::Item_lv2_iterator l_it = l_work->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::TEXT_WRITTEN_BY_SIID))
+            l_authors.insert(l_it.at()->getTarget_lv2()->item_id());
+
+    QDialog l_dialog(p_tree);
+    l_dialog.setWindowTitle("Add Author");
+    QFormLayout* l_form = new QFormLayout(&l_dialog);
+    QLabel* l_work_label = new QLabel(&l_dialog);
+    l_work_label->setTextFormat(Qt::PlainText);
+    l_work_label->setText(QString(l_work->text()));
+    l_form->addRow("Work:", l_work_label);
+    QLineEdit* l_search = new QLineEdit(&l_dialog);
+    l_search->setMinimumWidth(450);
+    l_search->setClearButtonEnabled(true);
+    l_search->setPlaceholderText("words of the names, dates, ...");
+    l_form->addRow("Search:", l_search);
+    QListWidget* l_list = new QListWidget(&l_dialog);
+    l_list->setMinimumHeight(300);
+    l_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    l_form->addRow("Persons:", l_list);
+
+    // all the Person nodes (instances of PERSN), sorted by display text
+    QList<std::pair<QString, M1Store::Item_lv2*>> l_persons;
+    M1Store::Item_lv2* l_person_type = M1Store::Item_lv2::getExisting(M1Env::PERS_TYPE_SIID);
+    for(M1Store::Item_lv2_iterator l_it = l_person_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::ITO_SIID)){
+            M1Store::Item_lv2* l_person = l_it.at()->getTarget_lv2();
+            if(!l_person->isFullVertex() || l_authors.contains(l_person->item_id())) continue;
+            QString l_names = PersonInterp::namesText(l_person);
+            QString l_label = QString(l_person->text());
+            QString l_display = l_names.isEmpty() ? l_label : (l_label.isEmpty() ? l_names : QString("%1 — %2").arg(l_names).arg(l_label));
+            l_persons.append({l_display, l_person});
+        }
+    std::sort(l_persons.begin(), l_persons.end(),
+              [](const auto& a, const auto& b){ return QString::localeAwareCompare(a.first, b.first) < 0; });
+    for(const auto& l_p : l_persons){
+        QListWidgetItem* l_item = new QListWidgetItem(l_p.first, l_list);
+        l_item->setData(Qt::UserRole, QVariant::fromValue(l_p.second->item_id()));
+        QString l_search_string = l_p.second->searchString();
+        l_item->setData(Qt::UserRole + 1, l_search_string.isEmpty() ? QString(l_p.second->text()) : l_search_string);
+    }
+
+    QDialogButtonBox* l_buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &l_dialog);
+    QPushButton* l_ok = l_buttons->addButton("Add", QDialogButtonBox::AcceptRole);
+    l_ok->setDefault(true);
+    l_ok->setEnabled(false);
+    l_form->addRow(l_buttons);
+
+    auto l_update = [=](){
+        QListWidgetItem* l_sel = l_list->currentItem();
+        l_ok->setEnabled(l_sel != nullptr && l_sel->isSelected() && !l_sel->isHidden());
+    };
+    QObject::connect(l_search, &QLineEdit::textChanged, &l_dialog, [=](const QString& p_text){
+        const QStringList l_words = p_text.split(QRegularExpression(R"(\s+)"), Qt::SkipEmptyParts);
+        for(int i = 0; i < l_list->count(); i++){
+            QListWidgetItem* l_item = l_list->item(i);
+            const QString l_haystack = l_item->data(Qt::UserRole + 1).toString();
+            bool l_match = true;
+            for(const QString& l_word : l_words)
+                if(!l_haystack.contains(l_word, Qt::CaseInsensitive)){ l_match = false; break; }
+            l_item->setHidden(!l_match);
+        }
+        l_update();
+    });
+    QObject::connect(l_list, &QListWidget::itemSelectionChanged, &l_dialog, l_update);
+    QObject::connect(l_list, &QListWidget::itemDoubleClicked, &l_dialog, [=, &l_dialog](){ if(l_ok->isEnabled()) l_dialog.accept(); });
+    QObject::connect(l_buttons, &QDialogButtonBox::accepted, &l_dialog, &QDialog::accept);
+    QObject::connect(l_buttons, &QDialogButtonBox::rejected, &l_dialog, &QDialog::reject);
+    l_search->setFocus();
+    if(l_dialog.exec() != QDialog::Accepted || !l_ok->isEnabled() || l_list->currentItem() == nullptr) return;
+
+    M1Store::Item_lv2* l_person = M1Store::Item_lv2::getExisting(l_list->currentItem()->data(Qt::UserRole).value<M1Env::ItemID>());
+    qCDebug(g_cat_tei_actions) << "Add author" << l_person->dbgShort() << "to" << l_work->dbgShort();
+    {
+        M1Store::Transaction l_archive_tx("Add author");
+        // same placement as the TEI importer (TEIInterface::linkTextToWork()): authors in order, below the auto edges
+        l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+    }
+    p_tree->mainWindow()->refresh();
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::importTeiText - context menu "Import TEI XML Text" on a folder: selection of one or more
+ * TEI files, then import (see importTeiFiles())
+ */
+void M1MidPlane::TEIActions::importTeiText(M1Store::Item_lv2* p_folder, M1UI::TreeDisplay* p_tree){
+    M1Store::Item_lv2* l_folder = p_folder;
+    if(l_folder == nullptr || !l_folder->isFullVertex() || !l_folder->isOfType(M1Env::FOLDER_SIID)) return;
+
+    // directory of the previous selection (this session)
+    static QString ls_last_dir;
+    const QStringList l_files = QFileDialog::getOpenFileNames(p_tree, "Import TEI XML Text", ls_last_dir,
+                                                              "TEI XML files (*.xml);;All files (*)");
+    if(l_files.isEmpty()) return;
+    // import order = order of the texts under their work --> natural sort of the names (ch2 before ch10)
+    QStringList l_sorted = l_files;
+    QCollator l_collator;
+    l_collator.setNumericMode(true);
+    std::sort(l_sorted.begin(), l_sorted.end(), [&l_collator](const QString& a, const QString& b){
+        return l_collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
+    });
+    ls_last_dir = QFileInfo(l_files.first()).absolutePath();
+    importTeiFiles(l_folder, l_sorted, p_tree->mainWindow());
+}
+
+/**
+ * @brief M1MidPlane::TEIActions::importTeiFiles - import of TEI XML files (as the -t option) from a folder's context menu,
+ * with progress in the main window's footer
+ *
+ * One transaction per file (each import can be undone from the Rollback tab). The Work of each imported file is placed
+ * under p_folder (folder --OWNS--> Work, if not there already). Warnings go to the "Import warnings" tab. On a blocking
+ * error, the failed file's partial data is rolled back, the files already imported are kept, the remaining ones are not
+ * imported, and the error is shown in a pop-up
+ *
+ * @param p_folder the folder whose context menu was used
+ * @param p_files the TEI files, in import order
+ * @param p_main_window the main window (progress, warnings, refresh)
+ */
+void M1MidPlane::TEIActions::importTeiFiles(M1Store::Item_lv2* p_folder, const QStringList& p_files, M1UI::MainWindow* p_main_window){
+    if(p_folder == nullptr || p_files.isEmpty()) return;
+    // the Edit tab may show items affected by the import (and would be released by the final refresh anyway)
+    p_main_window->releaseEditWidget();
+
+    const int l_n = p_files.size();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+
+    QStringList l_warnings;
+    QString l_error;
+    int l_done = 0;
+    for(int l_i = 0; l_i < l_n; l_i++){
+        const QString l_path = p_files[l_i];
+        const QString l_name = QFileInfo(l_path).fileName();
+        const QString l_label = QString("Importing %1/%2: %3").arg(l_i + 1).arg(l_n).arg(l_name);
+        p_main_window->showProgress(l_label, double(l_i) / l_n);
+        TEIInterface::setProgressCallback([p_main_window, l_label, l_i, l_n](double p_fraction){
+            p_main_window->showProgress(l_label, (l_i + std::clamp(p_fraction, 0.0, 1.0)) / l_n);
+        });
+
+        const int l_tx_before = M1Store::Archive::transactionCount();
+        try{
+            M1Store::Transaction l_archive_tx(QString("Import TEI %1").arg(l_name));
+            TEIInterface::loadTeiGeneric(l_path);
+            // the Work under the folder, once
+            M1Store::Item_lv2* l_work = TEIInterface::lastWork();
+            if(l_work != nullptr){
+                bool l_already = false;
+                for(M1Store::Item_lv2_iterator l_it = p_folder->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+                    if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+                       l_it.at()->target_item_id() == l_work->item_id()){
+                        l_already = true;
+                        break;
+                    }
+                if(!l_already)
+                    p_folder->linkTo(l_work, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+            }
+        }
+        catch(const M1Env::M1Exception& e){
+            l_error = QString("%1 (error %2)").arg(e.message()).arg(e.code());
+        }
+        catch(const std::exception& e){
+            l_error = QString(e.what());
+        }
+        catch(...){
+            l_error = "unknown error";
+        }
+        for(const QString& l_warning : TEIInterface::warnings())
+            l_warnings.append(QString("%1: %2").arg(l_name, l_warning));
+
+        if(!l_error.isEmpty()){
+            // partial data of the failed file (its transaction was committed while the exception unwound)
+            QString l_rollback_error;
+            if(M1Store::Archive::transactionCount() > l_tx_before) l_rollback_error = M1Store::Archive::rollback(1);
+            l_error = QString("Import of %1 failed:\n%2").arg(l_name, l_error);
+            if(!l_rollback_error.isEmpty())
+                l_error += QString("\n\nThe partial import of this file could not be undone: %1").arg(l_rollback_error);
+            if(l_done > 0) l_error += QString("\n\n%1 file(s) imported before it were kept.").arg(l_done);
+            if(l_i + 1 < l_n) l_error += QString("\n%1 remaining file(s) not imported.").arg(l_n - l_i - 1);
+            break;
+        }
+        l_done++;
+    }
+    TEIInterface::setProgressCallback(nullptr);
+    QApplication::restoreOverrideCursor();
+    p_main_window->hideProgress();
+
+    p_main_window->refresh();
+    if(!l_warnings.isEmpty()) p_main_window->addWarnings("Import warnings", l_warnings);
+    if(!l_error.isEmpty()) QMessageBox::critical(p_main_window, "Import TEI XML Text", l_error);
+    else p_main_window->statusBar()->showMessage(QString("%1 TEI file(s) imported").arg(l_done), 10000);
+}

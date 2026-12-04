@@ -64,9 +64,7 @@ namespace M1UI{
         M1Store::Item_lv2* m_edge_for_menu_actions = nullptr;
 
         void create_descendant(M1Store::InsertionPoint p_where);
-        static void createEmptyText(M1Store::Item_lv2* p_work, const QString& p_title, const QString& p_head, bool p_with_para);
     public:
-        static bool isTeiNode(M1Store::Item_lv2* p_vertex);
         explicit TreeDisplay(QWidget *p_parent, MainWindow *p_main_window);
         void purge();
 
@@ -102,14 +100,6 @@ namespace M1UI{
         void dbg_interp_cache();
         void garbageCollect();
         void delete_edge();
-        void create_tei_div();
-        void create_tei_paragraph();
-        void create_tei_work();
-        void create_tei_text();
-        void add_work_author();
-        void import_tei_text();
-        void create_ai_chat();
-        void toggle_example_cycle();
     signals:
         void emitHtml(const QString& p_html);
         void emitFocusedVertex(M1Store::Item_lv2* p_vertex);

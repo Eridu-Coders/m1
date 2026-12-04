@@ -1,5 +1,5 @@
-#ifndef M1B_TEI_INTERFACE_H
-#define M1B_TEI_INTERFACE_H
+#ifndef M1C_TEI_INTERFACE_H
+#define M1C_TEI_INTERFACE_H
 
 #include <stack>
 #include <functional>
@@ -12,6 +12,10 @@
 #include "m1B_lv2_item.h"
 
 namespace M1Store{
+class JsonInterface;
+}
+
+namespace M1MidPlane{
 
 enum class OrgOrPerson{
     Organization = 1,
@@ -169,7 +173,7 @@ public:
 };
 
 class TEIInterface{
-    friend class JsonInterface;
+    friend class M1Store::JsonInterface;
 private:
     // class members for loadTeiInternal() only
     static std::stack<TEIStackLevel> cm_tei_elements_stack;
@@ -235,7 +239,7 @@ private:
     static M1Store::Item_lv2* findWork(const QString& p_title, const QString& p_key);
     static M1Store::Item_lv2* linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
                                              const QList<std::pair<QString, QString>>& p_authors);
-    // lexicon (per-work LEXFL folders / LEXEY entries, see m1B_tei_ancillaries.cpp)
+    // lexicon (per-work LEXFL folders / LEXEY entries, see m1C_tei_ancillaries.cpp)
     static const QStringList& lexiconCategories();
     static QString lexiconFolderLabel(const QString& p_category);
     static QString lexiconLabelPrefix(const QString& p_category);
@@ -349,6 +353,6 @@ public:
     // static void loadTei3(const QString& p_file_path);
 };
 
-} // end of namespace M1Store
+} // end of namespace M1MidPlane
 
-#endif // M1B_TEI_INTERFACE_H
+#endif // M1C_TEI_INTERFACE_H

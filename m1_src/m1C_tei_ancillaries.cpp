@@ -5,7 +5,7 @@
 
 // #include <iostream>
 
-#include "m1B_tei_interface.h"
+#include "m1C_tei_interface.h"
 #include "m1A_env.h"
 #include "m1A_constants.h"
 #include "m1B_graph_init.h"
@@ -13,42 +13,42 @@
 #include "m1C_interp.h"
 
 /**
- * @brief M1Store::TEIInterface::cm_text_root
+ * @brief M1MidPlane::TEIInterface::cm_text_root
  */
-M1Store::Item_lv2* M1Store::TEIInterface::cm_text_root;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_lexicon_root;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_cur_chapter_vertex;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_cur_sloka_vertex;
-std::map<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_cache_tei_ent;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_text_root;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_lexicon_root;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_cur_chapter_vertex;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_cur_sloka_vertex;
+std::map<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_cache_tei_ent;
 
-int M1Store::TEIInterface::cm_cur_chapter_number;
-int M1Store::TEIInterface::cm_cur_sloka_number;
-QString M1Store::TEIInterface::cm_indent;
+int M1MidPlane::TEIInterface::cm_cur_chapter_number;
+int M1MidPlane::TEIInterface::cm_cur_sloka_number;
+QString M1MidPlane::TEIInterface::cm_indent;
 
-QList<M1Store::AuthorTEI> M1Store::TEIInterface::cm_author_list;
-QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_form_map;
+QList<M1MidPlane::AuthorTEI> M1MidPlane::TEIInterface::cm_author_list;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_form_map;
 
-QXmlStreamReader::TokenType M1Store::TEIInterface::cm_tt;
-bool M1Store::TEIInterface::cm_no_read = false;
+QXmlStreamReader::TokenType M1MidPlane::TEIInterface::cm_tt;
+bool M1MidPlane::TEIInterface::cm_no_read = false;
 
-std::stack<M1Store::TEIStackLevel> M1Store::TEIInterface::cm_tei_elements_stack;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_last_created = nullptr;
-QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_person_by_key;
-bool M1Store::TEIInterface::cm_person_cache_loaded = false;
-QMap<QString, M1Store::PersonTEI> M1Store::TEIInterface::cm_list_person;
-QSet<QString> M1Store::TEIInterface::cm_person_done;
-int M1Store::TEIInterface::cm_cur_paragraph_number;
-QMap<QString, QString> M1Store::TEIInterface::cm_header_category;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_work = nullptr;
-QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_folders;
-QMap<QString, M1Store::Item_lv2*> M1Store::TEIInterface::cm_lex_entries;
-bool M1Store::TEIInterface::cm_lexicon_only = false;
-M1Store::Item_lv2* M1Store::TEIInterface::cm_append_root = nullptr;
-QStringList M1Store::TEIInterface::cm_errors;
-QStringList M1Store::TEIInterface::cm_warnings;
-std::function<void(double)> M1Store::TEIInterface::cm_progress_callback;
+std::stack<M1MidPlane::TEIStackLevel> M1MidPlane::TEIInterface::cm_tei_elements_stack;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_last_created = nullptr;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_person_by_key;
+bool M1MidPlane::TEIInterface::cm_person_cache_loaded = false;
+QMap<QString, M1MidPlane::PersonTEI> M1MidPlane::TEIInterface::cm_list_person;
+QSet<QString> M1MidPlane::TEIInterface::cm_person_done;
+int M1MidPlane::TEIInterface::cm_cur_paragraph_number;
+QMap<QString, QString> M1MidPlane::TEIInterface::cm_header_category;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_work = nullptr;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_lex_folders;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_lex_entries;
+bool M1MidPlane::TEIInterface::cm_lexicon_only = false;
+M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_append_root = nullptr;
+QStringList M1MidPlane::TEIInterface::cm_errors;
+QStringList M1MidPlane::TEIInterface::cm_warnings;
+std::function<void(double)> M1MidPlane::TEIInterface::cm_progress_callback;
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_list(const QString& p_list_type){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_list(const QString& p_list_type){
     M1Store::Item_lv2* l_new_list = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -57,12 +57,12 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_list(const QString& p_list_type
         );
     l_new_list->setType(M1Env::TEXT_LIST_SIID);
     if(p_list_type.length() > 0) l_new_list->setFieldEdge(QString("%1").arg(p_list_type), M1Env::TEI_LIST_TYPE_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_list, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_list, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_list;
     return l_new_list;
 }
-M1Store::Item_lv2* M1Store::TEIInterface::create_item(){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_item(){
     M1Store::Item_lv2* l_new_item = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -70,13 +70,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_item(){
         QString("<item>")
         );
     l_new_item->setType(M1Env::TEXT_ITEM_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_item, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_item, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_item;
     return l_new_item;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_figure(const QString& p_picture_path){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_figure(const QString& p_picture_path){
     M1Store::Item_lv2* l_new_row = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -85,13 +85,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_figure(const QString& p_picture
         );
     l_new_row->setType(M1Env::TEXT_FIGURE_SIID);
     if(p_picture_path.length() > 0) l_new_row->setFieldEdge(QString("%1").arg(p_picture_path), M1Env::TEI_GRAPHIC_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_row, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_row, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_row;
     return l_new_row;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_table_row(const QString &p_role){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_table_row(const QString &p_role){
     M1Store::Item_lv2* l_new_row = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -100,13 +100,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_table_row(const QString &p_role
         );
     l_new_row->setType(M1Env::TEXT_ROW_SIID);
     if(p_role.length() > 0) l_new_row->setFieldEdge(QString("%1").arg(p_role), M1Env::TEI_ROW_ROLE_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_row, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_row, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_row;
     return l_new_row;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_table_cell(){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_table_cell(){
     M1Store::Item_lv2* l_new_cell = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -114,12 +114,12 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_table_cell(){
         QString("<cell>")
         );
     l_new_cell->setType(M1Env::TEXT_CELL_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_cell, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_cell, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_cell;
     return l_new_cell;
 }
-M1Store::Item_lv2* M1Store::TEIInterface::create_table(
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_table(
     const int p_rows,
     const int p_columns,
     const QString& p_xml_id){
@@ -133,13 +133,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_table(
     l_new_table->setType(M1Env::TEXT_TABLE_SIID);
     l_new_table->setFieldEdge(QString("%1").arg(p_rows), M1Env::TEI_TABLE_ROWS_SIID);
     l_new_table->setFieldEdge(QString("%1").arg(p_columns), M1Env::TEI_TABLE_COLS_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_table, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_table, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_table;
     return l_new_table;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_div(
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_div(
     const QString& p_type,
     const QString& p_div_n,
     const QString& p_xml_id){
@@ -153,9 +153,9 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_div(
     l_new_div->setType(M1Env::TEXT_DIV_SIID);
 
     if(cm_tei_elements_stack.empty())
-        cm_text_root->linkTo(l_new_div, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        cm_text_root->linkTo(l_new_div, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
     else
-        cm_tei_elements_stack.top().item()->linkTo(l_new_div, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        cm_tei_elements_stack.top().item()->linkTo(l_new_div, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     if(p_type.length() > 0)l_new_div->setFieldEdge(p_type, M1Env::TEI_TYPE_ATTR_SIID);
     if(p_div_n.length() > 0)l_new_div->setFieldEdge(p_div_n, M1Env::TEI_N_ATTR_SIID);
@@ -165,7 +165,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_div(
     return l_new_div;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_paragraph_quote(const bool p_is_quote){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_paragraph_quote(const bool p_is_quote){
     M1Store::Item_lv2* l_new_paragraph = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -176,13 +176,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_paragraph_quote(const bool p_is
         l_new_paragraph->setType(M1Env::TEXT_QUOTE_SIID);
     else
         l_new_paragraph->setType(M1Env::TEXT_PARA_SIID);
-    cm_tei_elements_stack.top().item()->linkTo(l_new_paragraph, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_paragraph, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_paragraph;
     return l_new_paragraph;
 }
 
-M1Store::Item_lv2* M1Store::TEIInterface::create_chunk(
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_chunk(
     const QString& p_text,
     const QString& p_tag,
     const QString& p_type,
@@ -225,7 +225,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_chunk(
     // from now on, we are inside (or just after) this chunk: no whitespace seen yet
     cm_tei_elements_stack.top().setSpacePending(false);
 
-    cm_tei_elements_stack.top().item()->linkTo(l_new_chunk, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_tei_elements_stack.top().item()->linkTo(l_new_chunk, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
     cm_tei_elements_stack.top().setLastChild(l_new_chunk);
 
     cm_last_created = l_new_chunk;
@@ -233,7 +233,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_chunk(
 }
 
 /**
- * @brief M1Store::TEIInterface::create_text
+ * @brief M1MidPlane::TEIInterface::create_text
  *
  * Create the root node of a TEI text
  *
@@ -244,7 +244,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_chunk(
  * @param p_sub_title
  * @param p_author_text
  */
-void M1Store::TEIInterface::create_text(
+void M1MidPlane::TEIInterface::create_text(
     const QString& p_title,
     const QString& p_alt_title,
     const QString& p_sub_title,
@@ -292,7 +292,7 @@ void M1Store::TEIInterface::create_text(
 }
 
 /**
- * @brief M1Store::TEIInterface::addTranslationBhashya
+ * @brief M1MidPlane::TEIInterface::addTranslationBhashya
  *
  * Add a translation or bhashya to the current sloka (cm_cur_sloka_vertex)
  *
@@ -306,7 +306,7 @@ void M1Store::TEIInterface::create_text(
  * @param p_is_translation
  * @param p_sep_above
  */
-void M1Store::TEIInterface::addTranslationBhashya(
+void M1MidPlane::TEIInterface::addTranslationBhashya(
     const QString& p_translation_text,
     const QString& p_language,
     const QString& p_source,
@@ -328,29 +328,29 @@ void M1Store::TEIInterface::addTranslationBhashya(
         else l_new_text->setType(M1Env::TEXT_SLOKA_BHASHYA_SIID);
         l_new_text->setFieldEdge(p_language, M1Store::TEXT_LANGUAGE_SIID);
 
-        M1Store::Item_lv2* l_new_edge = cm_cur_sloka_vertex->linkTo(l_new_text, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        M1Store::Item_lv2* l_new_edge = cm_cur_sloka_vertex->linkTo(l_new_text, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         if(p_sep_above) l_new_edge->setFlag(M1Env::EDGE_SEPABOVE);
 
         // Source
         if(p_source.length() > 0){ // role for an org = data source
             M1Store::Item_lv2* l_source_folder = getPersonOrg(p_source, "Data Source", OrgOrPerson::Organization, ReturnEntityOrRole::RoleFolder);
-            l_new_text->linkTo(l_source_folder, M1Env::DATA_SOURCE_FROM_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+            l_new_text->linkTo(l_source_folder, M1Env::DATA_SOURCE_FROM_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         }
 
         // Author
         M1Store::Item_lv2* l_author_folder = getPersonOrg(p_main_author.name(), p_main_author.role(), OrgOrPerson::Person, ReturnEntityOrRole::RoleFolder);
-        l_new_text->linkTo(l_author_folder, M1Env::TEXT_WRITTEN_BY_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+        l_new_text->linkTo(l_author_folder, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
 
         // Secondary Author
         if(! p_secondary_author.isEmpty()){
             M1Store::Item_lv2* l_sec_author_folder = getPersonOrg(p_secondary_author.name(), p_secondary_author.role(), OrgOrPerson::Person, ReturnEntityOrRole::RoleFolder);
-            l_new_text->linkTo(l_sec_author_folder, M1Env::TEXT_WRITTEN_BY_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+            l_new_text->linkTo(l_sec_author_folder, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         }
     }
 }
 
 /**
- * @brief M1Store::TEIInterface::getPersonOrg
+ * @brief M1MidPlane::TEIInterface::getPersonOrg
  *
  * returns the entity itself (Person or Org) or the appropriate role folder depending on p_role and p_return
  *
@@ -360,7 +360,7 @@ void M1Store::TEIInterface::addTranslationBhashya(
  * @param p_return ReturnEntityOrRole::Entity --> the entity itself (person or org); otherwise the role folder (or nullptr if none found)
  * @return see above. In all cases, an Item_lv2 pointer
  */
-M1Store::Item_lv2* M1Store::TEIInterface::getPersonOrg(const QString& p_name, const QString& p_role, OrgOrPerson p_is_person, ReturnEntityOrRole p_return){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonOrg(const QString& p_name, const QString& p_role, OrgOrPerson p_is_person, ReturnEntityOrRole p_return){
     M1Store::SpecialItemID l_entity_type_siid = p_is_person == OrgOrPerson::Person ? M1Env::PERS_TYPE_SIID : M1Env::ORG_TYPE_SIID;
 
     M1Store::Item_lv2* l_entity_existing = cm_cache_tei_ent[p_name];
@@ -397,14 +397,14 @@ M1Store::Item_lv2* M1Store::TEIInterface::getPersonOrg(const QString& p_name, co
 }
 
 /**
- * @brief M1Store::TEIInterface::create_Lemma
+ * @brief M1MidPlane::TEIInterface::create_Lemma
  * @param p_lemma_text
  * @param p_pos_text
  * @param p_url_dict_list
  * @param p_lexicon_root
  * @return
  */
-M1Store::Item_lv2* M1Store::TEIInterface::create_Lemma(
+M1Store::Item_lv2* M1MidPlane::TEIInterface::create_Lemma(
     const QString& p_lemma_text,
     const QString& p_pos_text,
     const QString& p_url_dict_list,
@@ -419,7 +419,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_Lemma(
         // label
         p_lemma_text);
     l_new_lemma->setType(M1Env::LEMMA_SIID);
-    (*l_lexicon_root)->linkTo(l_new_lemma, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    (*l_lexicon_root)->linkTo(l_new_lemma, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     l_new_lemma->setFieldEdge(p_pos_text, M1Env::TEXT_WFW_POS_SIID);
 
@@ -433,13 +433,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::create_Lemma(
             // label
             p_url_dict_list);
         l_new_url->setType(M1Env::TEXT_URL_LINK_SIID);
-        l_new_lemma->linkTo(l_new_url, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        l_new_lemma->linkTo(l_new_url, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
     }
     return l_new_lemma;
 }
 
 
-void M1Store::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, const QString& p_pos_text, const QString& p_url_dict_list, QList<FormLexicon>& p_form_list){
+void M1MidPlane::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, const QString& p_pos_text, const QString& p_url_dict_list, QList<FormLexicon>& p_form_list){
     M1Store::Item_lv2* l_new_lemma = create_Lemma(p_lemma_text, p_pos_text, p_url_dict_list);
     /*
     M1Store::Item_lv2* l_new_lemma = M1Store::Item_lv2::getNew(
@@ -448,7 +448,7 @@ void M1Store::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, co
         // label
         p_lemma_text);
     l_new_lemma->setType(M1Env::LEMMA_SIID);
-    cm_lexicon_root->linkTo(l_new_lemma, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    cm_lexicon_root->linkTo(l_new_lemma, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     l_new_lemma->setFieldEdge(p_pos_text, M1Env::TEXT_WFW_POS_SIID);
 
@@ -461,7 +461,7 @@ void M1Store::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, co
         // label
         p_url_dict_list);
     l_new_url->setType(M1Env::TEXT_URL_LINK_SIID);
-    l_new_lemma->linkTo(l_new_url, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    l_new_lemma->linkTo(l_new_url, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
     */
 
     // forms
@@ -472,7 +472,7 @@ void M1Store::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, co
             // label
             f.form());
         l_new_form->setType(M1Env::TEXT_WFW_FORM_SIID);
-        l_new_lemma->linkTo(l_new_form, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        l_new_lemma->linkTo(l_new_form, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         QString l_key = QString("%1-%2").arg(f.form()).arg(p_lemma_text);
         qCDebug(g_cat_tei).noquote() << QString("l_key: [%1]").arg(l_key);
         cm_form_map[l_key] = l_new_form;
@@ -489,16 +489,16 @@ void M1Store::TEIInterface::create_Lexicon_Entry(const QString& p_lemma_text, co
 }
 
 /**
- * @brief M1Store::TEIInterface::create_wfw_unit
+ * @brief M1MidPlane::TEIInterface::create_wfw_unit
  *
- * \todo properly handle InsertionPoint::none in M1Store::Item_lv2::linkTo()
+ * \todo properly handle M1Store::InsertionPoint::none in M1Store::Item_lv2::linkTo()
  *
  * @param p_sk_segment
  * @param p_transliteration
  * @param p_translation
  * @param p_form_list
  */
-void M1Store::TEIInterface::create_wfw_unit(
+void M1MidPlane::TEIInterface::create_wfw_unit(
     const QString& p_sk_segment,
     const QString& p_transliteration,
     const QString& p_translation,
@@ -512,7 +512,7 @@ void M1Store::TEIInterface::create_wfw_unit(
         p_sk_segment);
     l_new_wfw_unit->setType(M1Env::TEXT_WFW_UNIT_SIID);
 
-    M1Store::Item_lv2* l_new_edge = cm_cur_sloka_vertex->linkTo(l_new_wfw_unit, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+    M1Store::Item_lv2* l_new_edge = cm_cur_sloka_vertex->linkTo(l_new_wfw_unit, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
     if(p_sep_above) l_new_edge->setFlag(M1Env::EDGE_SEPABOVE);
 
     l_new_wfw_unit->setFieldEdge(p_transliteration, M1Env::TEXT_WFW_TRANSLIT_SIID);
@@ -523,9 +523,9 @@ void M1Store::TEIInterface::create_wfw_unit(
             QString l_key = QString("%1-%2").arg(f.form()).arg(f.lemma());
             qCDebug(g_cat_tei).noquote() << QString("l_key: [%1] found: %2").arg(l_key).arg(cm_form_map.constFind(l_key) == cm_form_map.cend() ? "No" : "yes");
             M1Store::Item_lv2* l_form = cm_form_map[QString("%1-%2").arg(f.form()).arg(l_lemma)];
-            M1Store::Item_lv2* l_occur_edge = cm_text_root->linkTo(l_form, M1Env::OCCUR_SIID, InsertionPoint::special_override, InsertionPoint::none);
-            l_new_wfw_unit->linkTo(l_occur_edge, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
-            l_form->linkTo(l_new_wfw_unit, M1Env::OCCURS_IN_SIID, InsertionPoint::at_bottom, InsertionPoint::none);
+            M1Store::Item_lv2* l_occur_edge = cm_text_root->linkTo(l_form, M1Env::OCCUR_SIID, M1Store::InsertionPoint::special_override, M1Store::InsertionPoint::none);
+            l_new_wfw_unit->linkTo(l_occur_edge, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+            l_form->linkTo(l_new_wfw_unit, M1Env::OCCURS_IN_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::none);
         }
         /*
         M1Store::Item_lv2* l_new_wfw_form = M1Store::Item_lv2::getNew(
@@ -534,7 +534,7 @@ void M1Store::TEIInterface::create_wfw_unit(
             // label
             f.form());
         l_new_wfw_form->setType(M1Env::TEXT_WFW_FORM_SIID);
-        l_new_wfw_unit->linkTo(l_new_wfw_form, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
+        l_new_wfw_unit->linkTo(l_new_wfw_form, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         l_new_wfw_form->setFieldEdge(f.pos(), M1Env::TEXT_WFW_POS_SIID);
         l_new_wfw_form->setFieldEdge(f.grammar(), M1Env::TEXT_WFW_GRM_SIID);
         */
@@ -542,14 +542,14 @@ void M1Store::TEIInterface::create_wfw_unit(
 }
 
 /**
- * @brief M1Store::TEIInterface::skipUntil
+ * @brief M1MidPlane::TEIInterface::skipUntil
  * @param p_indent_count
  * @param p_indent
  * @param p_xml_reader
  * @param p_elem_close
  * @return
  */
-QString M1Store::TEIInterface::skipUntil(int p_indent_count, QString& p_indent, QXmlStreamReader& p_xml_reader, const QString& p_elem_close){
+QString M1MidPlane::TEIInterface::skipUntil(int p_indent_count, QString& p_indent, QXmlStreamReader& p_xml_reader, const QString& p_elem_close){
     QString l_ret;
     qCDebug(g_cat_tei).noquote() << p_indent << QString("Skip until <%1>").arg(p_elem_close);
     p_indent += QString(" ").repeated(p_indent_count);
@@ -602,8 +602,8 @@ QString M1Store::TEIInterface::skipUntil(int p_indent_count, QString& p_indent, 
     return l_ret;
 }
 
-M1Store::AuthorTEI M1Store::TEIInterface::readPersName(QXmlStreamReader& p_xml_reader){
-    M1Store::AuthorTEI l_ret;
+M1MidPlane::AuthorTEI M1MidPlane::TEIInterface::readPersName(QXmlStreamReader& p_xml_reader){
+    M1MidPlane::AuthorTEI l_ret;
 
     cm_tt = p_xml_reader.readNext();
     if(cm_tt == QXmlStreamReader::StartElement && p_xml_reader.name() == "persName"){
@@ -629,7 +629,7 @@ M1Store::AuthorTEI M1Store::TEIInterface::readPersName(QXmlStreamReader& p_xml_r
     return l_ret;
 }
 
-QString M1Store::TEIInterface::format_tt_token(const QXmlStreamReader& p_xml_reader){
+QString M1MidPlane::TEIInterface::format_tt_token(const QXmlStreamReader& p_xml_reader){
     QString l_tok_name = p_xml_reader.name().toString();
     QString l_ret;
 
@@ -665,7 +665,7 @@ QString M1Store::TEIInterface::format_tt_token(const QXmlStreamReader& p_xml_rea
  *
  * @param p_reader the XML reader
  */
-void M1Store::TEIInterface::readListPerson(QXmlStreamReader& p_reader){
+void M1MidPlane::TEIInterface::readListPerson(QXmlStreamReader& p_reader){
     while(p_reader.readNextStartElement()){
         if(p_reader.name() != QString("person")){
             p_reader.skipCurrentElement();
@@ -710,7 +710,7 @@ void M1Store::TEIInterface::readListPerson(QXmlStreamReader& p_reader){
  * @param p_reader the XML reader
  * @return the name fields, in the canonical field order (see PersonInterp::namesText())
  */
-M1Store::PersNameTEI M1Store::TEIInterface::readListPersName(QXmlStreamReader& p_reader){
+M1MidPlane::PersNameTEI M1MidPlane::TEIInterface::readListPersName(QXmlStreamReader& p_reader){
     PersNameTEI l_name;
     l_name.m_type = p_reader.attributes().value("type").toString().trimmed();
     l_name.m_lang = p_reader.attributes().value("xml:lang").toString().trimmed();
@@ -773,7 +773,7 @@ M1Store::PersNameTEI M1Store::TEIInterface::readListPersName(QXmlStreamReader& p
  * @param p_reader the XML reader
  * @return the date text ("" if none)
  */
-QString M1Store::TEIInterface::readPersonDate(QXmlStreamReader& p_reader){
+QString M1MidPlane::TEIInterface::readPersonDate(QXmlStreamReader& p_reader){
     auto l_fmt = [](const QString& p_iso) -> QString {
         static const QRegularExpression ls_re(R"(^(-?)0*(\d+)(.*)$)");
         QRegularExpressionMatch l_m = ls_re.match(p_iso.trimmed());
@@ -798,7 +798,7 @@ QString M1Store::TEIInterface::readPersonDate(QXmlStreamReader& p_reader){
 /**
  * @brief Set the name fields of a Person node from a <persName>
  */
-void M1Store::TEIInterface::setPersNameFields(M1Store::Item_lv2* p_person, const PersNameTEI& p_name){
+void M1MidPlane::TEIInterface::setPersNameFields(M1Store::Item_lv2* p_person, const PersNameTEI& p_name){
     for(const auto& l_field : p_name.m_fields)
         p_person->setFieldEdge(l_field.second, l_field.first);
 }
@@ -808,7 +808,7 @@ void M1Store::TEIInterface::setPersNameFields(M1Store::Item_lv2* p_person, const
  *
  * Existing Person nodes (from previous imports) are found through the ITO edges of the Person type node
  */
-void M1Store::TEIInterface::loadPersonCache(){
+void M1MidPlane::TEIInterface::loadPersonCache(){
     if(cm_person_cache_loaded) return;
     cm_person_by_key.clear();
     M1Store::Item_lv2* l_person_type = M1Store::Item_lv2::getExisting(M1Env::PERS_TYPE_SIID);
@@ -830,7 +830,7 @@ void M1Store::TEIInterface::loadPersonCache(){
  * @param p_key @xml:id (or @ref without '#') of the <author>; if empty, no Person is returned
  * @return the Person node having this NMTMK key (nullptr if none)
  */
-M1Store::Item_lv2* M1Store::TEIInterface::getPersonForAuthor(const QString& p_key){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonForAuthor(const QString& p_key){
     if(p_key.length() == 0) return nullptr;
     loadPersonCache();
     return cm_person_by_key.value(p_key, nullptr);
@@ -846,7 +846,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::getPersonForAuthor(const QString& p_ke
  * @param p_key [out] @xml:id of the <title> ("" if none)
  * @param p_authors [out] (key, text) of each <author> (key = @xml:id or @ref without '#')
  */
-void M1Store::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_key, QList<std::pair<QString, QString>>& p_authors){
+void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_key, QList<std::pair<QString, QString>>& p_authors){
     while(p_reader.readNextStartElement()){
         if(p_reader.name() == QString("title") && p_title.length() == 0){
             p_key = p_reader.attributes().value("xml:id").toString().trimmed();
@@ -878,7 +878,7 @@ void M1Store::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_ti
  * @param p_authors (key, text) of the <monogr>/<author> elements
  * @return the work node (nullptr if no title)
  */
-M1Store::Item_lv2* M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
+M1Store::Item_lv2* M1MidPlane::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
                                                          const QList<std::pair<QString, QString>>& p_authors){
     if(p_title.length() == 0 || p_text == nullptr) return nullptr;
 
@@ -890,13 +890,13 @@ M1Store::Item_lv2* M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_te
         for(const auto& l_author : p_authors){
             M1Store::Item_lv2* l_person = getPersonForAuthor(l_author.first);
             if(l_person != nullptr)
-                l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+                l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         }
         qCDebug(g_cat_tei).noquote() << QString("New work [%1] %2").arg(p_key).arg(p_title);
     }
 
     // chapters listed below the work in import order
-    p_text->linkTo(l_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+    p_text->linkTo(l_work, M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::at_bottom);
     return l_work;
 }
 
@@ -906,7 +906,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_te
  * @param p_key @xml:id of the <monogr>/<title>
  * @return the work node or nullptr if none
  */
-M1Store::Item_lv2* M1Store::TEIInterface::findWork(const QString& p_title, const QString& p_key){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::findWork(const QString& p_title, const QString& p_key){
     M1Store::Item_lv2* l_works_type = M1Store::Item_lv2::getExisting(M1Env::WORKS_SIID);
     for(M1Store::Item_lv2_iterator l_it = l_works_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
         if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::ITO_SIID)){
@@ -920,7 +920,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::findWork(const QString& p_title, const
 /**
  * @brief Person name fields, in canonical (display) order
  */
-const QList<M1Env::SpecialItemID>& M1Store::TEIInterface::persNameFields(){
+const QList<M1Env::SpecialItemID>& M1MidPlane::TEIInterface::persNameFields(){
     static const QList<M1Env::SpecialItemID> ls_fields{
         M1Env::PERS_HONORIFIC_SIID, M1Env::PERS_FIRST_NAME_SIID, M1Env::PERS_MIDDLE_NAME_SIID, M1Env::PERS_REGNAL_SIID,
         M1Env::PERS_PATRONYMIC_SIID, M1Env::PERS_NICKNAME_SIID, M1Env::PERS_LAST_NAME_SIID, M1Env::PERS_GENERATIONAL_SIID,
@@ -931,7 +931,7 @@ const QList<M1Env::SpecialItemID>& M1Store::TEIInterface::persNameFields(){
 /**
  * @brief Label of an alternate-name Person node: @type (birth --> "birth name", ...) + @xml:lang in brackets ("birth name [la]")
  */
-QString M1Store::TEIInterface::altPersNameLabel(const PersNameTEI& p_name){
+QString M1MidPlane::TEIInterface::altPersNameLabel(const PersNameTEI& p_name){
     static const QMap<QString, QString> ls_type_labels{{"birth", "birth name"}, {"regnal", "regnal name"}, {"full", "full name"}};
     QString l_label = ls_type_labels.value(p_name.m_type, p_name.m_type);
     if(p_name.m_lang.length() > 0) l_label = l_label.length() > 0 ? QString("%1 [%2]").arg(l_label).arg(p_name.m_lang) : QString("[%1]").arg(p_name.m_lang);
@@ -941,7 +941,7 @@ QString M1Store::TEIInterface::altPersNameLabel(const PersNameTEI& p_name){
 /**
  * @brief Identity of an alternate name (label + name fields), used to avoid adding the same alternate name twice
  */
-QString M1Store::TEIInterface::persNameSignature(const QString& p_label, const QList<std::pair<M1Env::SpecialItemID, QString>>& p_fields){
+QString M1MidPlane::TEIInterface::persNameSignature(const QString& p_label, const QList<std::pair<M1Env::SpecialItemID, QString>>& p_fields){
     QStringList l_parts{p_label};
     for(const auto& l_field : p_fields) l_parts.append(QString("%1=%2").arg(l_field.first).arg(l_field.second));
     return l_parts.join("|");
@@ -950,12 +950,12 @@ QString M1Store::TEIInterface::persNameSignature(const QString& p_label, const Q
 /**
  * @brief Create an alternate-name Person node and link it to the main one (main --EQV_1--> alternate, EQV_2 reciprocal)
  */
-void M1Store::TEIInterface::addAltPersName(M1Store::Item_lv2* p_person, const PersNameTEI& p_name){
+void M1MidPlane::TEIInterface::addAltPersName(M1Store::Item_lv2* p_person, const PersNameTEI& p_name){
     M1Store::Item_lv2* l_alt = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, altPersNameLabel(p_name).toUtf8().constData());
     l_alt->setType(M1Env::PERS_TYPE_SIID);
     setPersNameFields(l_alt, p_name);
     l_alt->updateSearchStringFromFields();
-    p_person->linkTo(l_alt, M1Env::EQUIVALENT_1_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    p_person->linkTo(l_alt, M1Env::EQUIVALENT_1_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
 }
 
 /**
@@ -967,7 +967,7 @@ void M1Store::TEIInterface::addAltPersName(M1Store::Item_lv2* p_person, const Pe
  * @param p_person the existing Person node
  * @param p_data <listPerson> data for its key
  */
-void M1Store::TEIInterface::mergePerson(M1Store::Item_lv2* p_person, const PersonTEI& p_data){
+void M1MidPlane::TEIInterface::mergePerson(M1Store::Item_lv2* p_person, const PersonTEI& p_data){
     int l_added = 0;
     for(const auto& l_field : p_data.m_names.first().m_fields)
         if(p_person->getField(l_field.first).length() == 0){
@@ -1022,7 +1022,7 @@ void M1Store::TEIInterface::mergePerson(M1Store::Item_lv2* p_person, const Perso
  * @param p_key @xml:id of a <person> in <listPerson>
  * @return the Person node or nullptr if the key is not in <listPerson>
  */
-M1Store::Item_lv2* M1Store::TEIInterface::getPersonFromKey(const QString& p_key){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonFromKey(const QString& p_key){
     if(!cm_list_person.contains(p_key)) return nullptr;
 
     loadPersonCache();
@@ -1063,7 +1063,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::getPersonFromKey(const QString& p_key)
 /**
  * @brief label of the ordinary folder (FOLDR) grouping the lexicon folders of a work
  */
-const QString& M1Store::TEIInterface::lexiconRootLabel(){
+const QString& M1MidPlane::TEIInterface::lexiconRootLabel(){
     static const QString ls_label("Lexicon");
     return ls_label;
 }
@@ -1071,7 +1071,7 @@ const QString& M1Store::TEIInterface::lexiconRootLabel(){
 /**
  * @brief lexicon categories, in folder order: "term" + the 9 name types
  */
-const QStringList& M1Store::TEIInterface::lexiconCategories(){
+const QStringList& M1MidPlane::TEIInterface::lexiconCategories(){
     static const QStringList ls_categories{"term", "place", "deity", "artifact", "people", "event", "ruler", "source", "prophet", "scholar"};
     return ls_categories;
 }
@@ -1079,21 +1079,21 @@ const QStringList& M1Store::TEIInterface::lexiconCategories(){
 /**
  * @brief label of the LEXFL folder of a category ("terms", "name-place", ...)
  */
-QString M1Store::TEIInterface::lexiconFolderLabel(const QString& p_category){
+QString M1MidPlane::TEIInterface::lexiconFolderLabel(const QString& p_category){
     return p_category == "term" ? QString("terms") : QString("name-%1").arg(p_category);
 }
 
 /**
  * @brief label prefix of the entries of a category ("[term]", "[name/place]", ...)
  */
-QString M1Store::TEIInterface::lexiconLabelPrefix(const QString& p_category){
+QString M1MidPlane::TEIInterface::lexiconLabelPrefix(const QString& p_category){
     return p_category == "term" ? QString("[term]") : QString("[name/%1]").arg(p_category);
 }
 
 /**
  * @brief key of a <name>, <term> or <author>: @xml:id if present, otherwise @ref without its leading '#'
  */
-QString M1Store::TEIInterface::nameTermKey(const QString& p_xml_id, const QString& p_ref){
+QString M1MidPlane::TEIInterface::nameTermKey(const QString& p_xml_id, const QString& p_ref){
     QString l_key = p_xml_id.trimmed();
     if(l_key.length() == 0){
         l_key = p_ref.trimmed();
@@ -1109,7 +1109,7 @@ QString M1Store::TEIInterface::nameTermKey(const QString& p_xml_id, const QStrin
  * @param p_text text of the <term> (whitespace-normalized here)
  * @return the key ("" if the text holds no usable character)
  */
-QString M1Store::TEIInterface::generatedTermKey(const QString& p_text){
+QString M1MidPlane::TEIInterface::generatedTermKey(const QString& p_text){
     QStringList l_words = p_text.simplified().split(' ', Qt::SkipEmptyParts);
     for(QString& l_word : l_words) l_word[0] = l_word[0].toUpper();
     QString l_key;
@@ -1135,7 +1135,7 @@ QString M1Store::TEIInterface::generatedTermKey(const QString& p_text){
  * @param p_file_path the TEI file
  * @return character offset of a Characters token --> 1: strip its leading mark, 2: its trailing mark, 3: both
  */
-QHash<qint64, int> M1Store::TEIInterface::quoteMarkRuns(const QString& p_file_path){
+QHash<qint64, int> M1MidPlane::TEIInterface::quoteMarkRuns(const QString& p_file_path){
     static const QString ls_openers = QStringLiteral("\"“”«„");
     static const QString ls_closers = QStringLiteral("\"”“»");
     QHash<qint64, int> l_ret;
@@ -1193,7 +1193,7 @@ QHash<qint64, int> M1Store::TEIInterface::quoteMarkRuns(const QString& p_file_pa
  * @param p_list_tag the list tag (for messages)
  * @param p_category the lexicon category of its entries
  */
-void M1Store::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const QString& p_list_tag, const QString& p_category){
+void M1MidPlane::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const QString& p_list_tag, const QString& p_category){
     int l_count = 0;
     while(p_reader.readNextStartElement()){
         QString l_key = p_reader.attributes().value("xml:id").toString().trimmed();
@@ -1241,7 +1241,7 @@ void M1Store::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const QSt
  * @param p_file_path the TEI file
  * @return the @xml:id of the text <title>
  */
-QString M1Store::TEIInterface::preScan(const QString& p_file_path){
+QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     cm_errors.clear();
     QFile l_fin_tei(p_file_path);
     if (!l_fin_tei.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -1427,7 +1427,7 @@ QString M1Store::TEIInterface::preScan(const QString& p_file_path){
  * @param p_work the work (nothing found if nullptr)
  * @param p_create_folders true --> missing folders (grouping folder and lexicon folders) are created, in category order
  */
-void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders){
+void M1MidPlane::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders){
     cm_lex_folders.clear();
     cm_lex_entries.clear();
     if(p_work == nullptr) return;
@@ -1459,7 +1459,7 @@ void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create
         l_lexicon_root = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconRootLabel().toUtf8().constData());
         l_lexicon_root->setType(M1Env::FOLDER_SIID);
         // ascending edge (BLNGS) above the auto edge of the folder, descending one (OWNS) below that of the work
-        l_lexicon_root->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::below_auto);
+        l_lexicon_root->linkTo(p_work, M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::below_auto);
     }
 
     for(M1Store::Item_lv2_iterator l_it = l_lexicon_root->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
@@ -1478,7 +1478,7 @@ void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create
             if(cm_lex_folders.contains(l_category)) continue;
             M1Store::Item_lv2* l_folder = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconFolderLabel(l_category).toUtf8().constData());
             l_folder->setType(M1Env::LEXICON_FOLDR_SIID);
-            l_folder->linkTo(l_lexicon_root, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::below_auto);
+            l_folder->linkTo(l_lexicon_root, M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::below_auto);
             cm_lex_folders[l_category] = l_folder;
         }
 
@@ -1495,7 +1495,7 @@ void M1Store::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_create
 /**
  * @brief true if the lexicon entry owns a Person node (its label is then made from the Person names, not from the text)
  */
-bool M1Store::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
+bool M1MidPlane::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
     for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
         if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::PERS_TYPE_SIID))
             return true;
@@ -1518,7 +1518,7 @@ bool M1Store::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
  * @param p_default_category category of the key if the header does not define one (generated <term> keys: "term")
  * @return the entry, or nullptr if none (no key, or <author> with no <listPerson> data, see preScan())
  */
-M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
+M1Store::Item_lv2* M1MidPlane::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
                                                             const QString& p_default_category){
     if(p_key.length() == 0 || cm_work == nullptr) return nullptr;
 
@@ -1534,7 +1534,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p
         l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
         l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
         // entries in order of appearance in their folder
-        l_entry->linkTo(cm_lex_folders[l_category], M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+        l_entry->linkTo(cm_lex_folders[l_category], M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::at_bottom);
         cm_lex_entries[p_key] = l_entry;
         qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2").arg(p_key).arg(lexiconFolderLabel(l_category));
     }
@@ -1542,7 +1542,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p
     if(l_has_person_data && !cm_person_done.contains(p_key) && (l_new || isPersonEntry(l_entry))){
         // created, or completed with the <listPerson> data of this file
         M1Store::Item_lv2* l_person = getPersonFromKey(p_key);
-        if(l_new) l_entry->linkTo(l_person, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+        if(l_new) l_entry->linkTo(l_person, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         QString l_label = QString(l_entry->text());
         QString l_prefix = l_label.left(l_label.indexOf(']') + 1);
         l_entry->setText_lv1(QString("%1 %2").arg(l_prefix).arg(M1MidPlane::PersonInterp::namesText(l_person)));
@@ -1551,7 +1551,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p
     if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
         l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
 
-    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
     return l_entry;
 }
 
@@ -1560,7 +1560,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::lexiconOccurrence(M1Store::Item_lv2* p
  * then the work this text belongs to (text --BLNGS--> work)
  * @return the work, or nullptr if none
  */
-M1Store::Item_lv2* M1Store::TEIInterface::workOf(M1Store::Item_lv2* p_node){
+M1Store::Item_lv2* M1MidPlane::TEIInterface::workOf(M1Store::Item_lv2* p_node){
     QSet<M1Env::ItemID> l_seen;
     M1Store::Item_lv2* l_cur = p_node;
     while(l_cur != nullptr && !l_seen.contains(l_cur->item_id())){
@@ -1587,7 +1587,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::workOf(M1Store::Item_lv2* p_node){
  * @brief all the lexicon entries of a work (key, category, label), in folder (category) order then entry order.
  * Nothing is created (no folders --> empty list)
  */
-QList<M1Store::TEIInterface::LexiconKey> M1Store::TEIInterface::lexiconKeys(M1Store::Item_lv2* p_work){
+QList<M1MidPlane::TEIInterface::LexiconKey> M1MidPlane::TEIInterface::lexiconKeys(M1Store::Item_lv2* p_work){
     QList<LexiconKey> l_ret;
     loadLexicon(p_work, false);
     for(const QString& l_category : lexiconCategories()){
@@ -1615,7 +1615,7 @@ QList<M1Store::TEIInterface::LexiconKey> M1Store::TEIInterface::lexiconKeys(M1St
  * label of a non-person entry is updated with p_text (see updateLexiconLabel())
  * @return the entry (nullptr if p_work is nullptr, p_key is empty or p_category is unknown)
  */
-M1Store::Item_lv2* M1Store::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
+M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
                                                                 const QString& p_category, const QString& p_lang, const QString& p_text){
     if(p_work == nullptr || p_key.length() == 0) return nullptr;
     loadLexicon(p_work, true);
@@ -1629,12 +1629,12 @@ M1Store::Item_lv2* M1Store::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2
         l_entry = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, lexiconLabelPrefix(p_category));
         l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
         l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
-        l_entry->linkTo(cm_lex_folders[p_category], M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
+        l_entry->linkTo(cm_lex_folders[p_category], M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::at_bottom);
         qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2 (editor)").arg(p_key).arg(lexiconFolderLabel(p_category));
     }
     if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
         l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
-    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, InsertionPoint::at_bottom, InsertionPoint::at_bottom);
+    l_entry->linkTo(p_chunk, M1Env::LEXICON_OOCUR_DOWN_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
     updateLexiconLabel(l_entry, p_text);
     cm_lex_folders.clear();
     cm_lex_entries.clear();
@@ -1646,7 +1646,7 @@ M1Store::Item_lv2* M1Store::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2
  * @param p_entry the entry (nothing done for person entries)
  * @param p_text text of the current occurrence
  */
-void M1Store::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text){
+void M1MidPlane::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text){
     if(isPersonEntry(p_entry)) return;
     QString l_text = p_text.simplified();
     QString l_label = QString(p_entry->text());
@@ -1662,7 +1662,7 @@ void M1Store::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const
  * becomes a sense node (LXSNS) owned by the lexicon entry, right below its auto edge (in document order): label = text of the <sense>, TEINA field
  * = its @n, TEXID field = p_source_xml_id. <entry> @n/@type, <form>, <xr> and <head> are ignored. Entries with no lexicon entry are skipped (warned by preScan())
  */
-void M1Store::TEIInterface::loadLexiconDiv(QXmlStreamReader& p_reader, const QString& p_source_xml_id){
+void M1MidPlane::TEIInterface::loadLexiconDiv(QXmlStreamReader& p_reader, const QString& p_source_xml_id){
     int l_depth = 1; // nested <div> (category divs)
     M1Store::Item_lv2* l_entry = nullptr;
     // OWNS edge of the last sense created for the current entry (nullptr --> next one goes right below the auto edge)
@@ -1691,8 +1691,8 @@ void M1Store::TEIInterface::loadLexiconDiv(QXmlStreamReader& p_reader, const QSt
             if(p_source_xml_id.length() > 0) l_sense->setFieldEdge(p_source_xml_id, M1Env::TEI_XMLID_ATTR_SIID);
             // senses at the top of the entry, in document order: first one right below the auto edge, the others below the previous one
             l_last_sense_edge = l_last_sense_edge == nullptr ?
-                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, InsertionPoint::below_auto, InsertionPoint::at_bottom) :
-                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, InsertionPoint::below_specified, InsertionPoint::at_bottom, l_last_sense_edge);
+                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_auto, M1Store::InsertionPoint::at_bottom) :
+                l_entry->linkTo(l_sense, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_bottom, l_last_sense_edge);
             l_sense_count++;
         }
         // <head>, <form>, <xr> ignored

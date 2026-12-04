@@ -1,5 +1,5 @@
 #include "m1B_json_interface.h"
-#include "m1B_tei_interface.h"
+#include "m1C_tei_interface.h"
 #include "m1A_env.h"
 #include "m1A_constants.h"
 #include "m1B_graph_init.h"
@@ -60,7 +60,7 @@ void M1Store::JsonInterface::loadJson(const QString& p_file_path){
     QString l_ground_text_version = l_document_object.find("GroundTextVersion").value().toString();
     qCDebug(g_cat_tmp_spotlight).noquote() << QString("Author: %1 Title: %2").arg(l_author).arg(l_title);
 
-    M1Store::TEIInterface::create_text(l_title, "", "", l_author, true, &cm_text_root, &cm_lexicon_root);
+    M1MidPlane::TEIInterface::create_text(l_title, "", "", l_author, true, &cm_text_root, &cm_lexicon_root);
 
     QJsonObject l_lemmas_object = l_document_object.find("Lemmas").value().toObject();
     qCDebug(g_cat_tmp_spotlight).noquote() << QString("l_lemmas_object.count(): %1").arg(l_lemmas_object.count());
@@ -75,7 +75,7 @@ void M1Store::JsonInterface::loadJson(const QString& p_file_path){
                                                       .arg(l_pos).arg(l_text)
                                                       .arg(l_ent_type.length() > 0 ? " (" + l_ent_type + ")": "");
 
-        cm_lemma_map[l_it.key()] = M1Store::TEIInterface::create_Lemma(l_text, l_pos, "", &cm_lexicon_root);
+        cm_lemma_map[l_it.key()] = M1MidPlane::TEIInterface::create_Lemma(l_text, l_pos, "", &cm_lexicon_root);
     }
 
     QJsonObject l_forms_object = l_document_object.find("Forms").value().toObject();

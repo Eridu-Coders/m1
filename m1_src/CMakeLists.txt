@@ -43,8 +43,8 @@ set(PROJECT_SOURCES
         m1B_lv2_item_linking.cpp
         m1B_lv2_item_types.cpp
         m1B_lv2_iterators.h
-        m1B_tei_interface.h
-        m1B_tei_interface.cpp
+        m1C_tei_interface.h
+        m1C_tei_interface.cpp
         m1B_json_interface.h
         m1B_json_interface.cpp
         m1C_interp.h
@@ -69,16 +69,17 @@ set(PROJECT_SOURCES
         m1B_archive_describe.cpp
         m1D_rollback_panel.h
         m1D_rollback_panel.cpp
-        m1B_aichat.h
-        m1B_aichat.cpp
-        m1B_tei_export.h
-        m1B_tei_export.cpp
-        m1D_aichat_relay.h
-        m1D_aichat_relay.cpp
+        m1C_tei_export.h
+        m1C_tei_export.cpp
         m1B_gemini.h
         m1B_gemini.cpp
-        m1D_aichat_panel.h
-        m1D_aichat_panel.cpp
+        m1D_edit_panel.h
+        m1C_interp_aichat.h
+        m1C_interp_aichat.cpp
+        m1C_interp_aichat_widgets.h
+        m1C_interp_aichat_widgets.cpp
+        m1C_tei_actions.h
+        m1C_interp_tei_actions.cpp
 )
 
 # m1D_passages_panel.h
@@ -89,7 +90,7 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         MANUAL_FINALIZATION
         ${PROJECT_SOURCES}
         m1C_tree_row.cpp
-        m1B_tei_ancillaries.cpp
+        m1C_tei_ancillaries.cpp
     )
 # Define target properties for Android with Qt 6 as:
 #    set_property(TARGET m1_src APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR

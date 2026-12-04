@@ -20,7 +20,6 @@ static const char* DRAGGED_EDGE_MIME = "application/x-m1-edge-id";
 #include <QPushButton>
 #include <QComboBox>
 #include "m1B_archive.h"
-#include "m1B_aichat.h"
 
 // g_cat_interp_dev g_cat_tree_row
 // Q_LOGGING_CATEGORY(g_cat_interp_dev, "interp.dev") q_re_space
@@ -603,48 +602,8 @@ void M1UI::TreeRow::contextMenuEvent(QContextMenuEvent *p_event) {
     connect(l_nd_bottom, &QAction::triggered,
             m_td_parent, &M1UI::TreeDisplay::create_descendant_bottom);
 
-    // TEI: new <div> (with its <head>) under a text or a <div>
-    M1Store::Item_lv2* l_target_vertex = m_target != nullptr ? m_target->myself() : nullptr;
-    if(l_target_vertex != nullptr && l_target_vertex->isFullVertex() &&
-       (l_target_vertex->isOfType(M1Env::TEXT_SIID) || l_target_vertex->isOfType(M1Env::TEXT_DIV_SIID))){
-        QAction *l_new_div = l_context_menu.addAction("Add New <div>");
-        connect(l_new_div, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_div);
-        // TEI: new <p> under a <div>
-        if(l_target_vertex->isOfType(M1Env::TEXT_DIV_SIID)){
-            QAction *l_new_p = l_context_menu.addAction("Create <p>");
-            connect(l_new_p, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_paragraph);
-        }
-    }
-    // TEI: new work under a non-TEI vertex, new (empty) text in a work
-    if(l_target_vertex != nullptr && l_target_vertex->isFullVertex()){
-        if(l_target_vertex->isOfType(M1Env::WORKS_SIID)){
-            QAction *l_new_text = l_context_menu.addAction("Create New Text");
-            connect(l_new_text, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_text);
-            QAction *l_add_author = l_context_menu.addAction("Add Author");
-            connect(l_add_author, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::add_work_author);
-        }
-        else if(!M1UI::TreeDisplay::isTeiNode(l_target_vertex)){
-            QAction *l_new_work = l_context_menu.addAction("Create New Work");
-            connect(l_new_work, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_tei_work);
-            // AI chat: same rule as for works, except under an AI chat or its context folder
-            if(!M1Store::AIChat::isChat(l_target_vertex) && !l_target_vertex->isOfType(M1Env::AICHAT_CONTEXT_FLDR_SIID)){
-                QAction *l_new_chat = l_context_menu.addAction("Create New AI Chat");
-                connect(l_new_chat, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::create_ai_chat);
-            }
-        }
-        // AI chats: example cycles (CYCEX type on <div type="cycle">)
-        if(M1Store::AIChat::isCycle(l_target_vertex)){
-            QAction *l_example = l_context_menu.addAction(M1Store::AIChat::isExampleCycle(l_target_vertex) ?
-                                                              "Remove from Example Cycles" : "Select as Example Cycle");
-            connect(l_example, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::toggle_example_cycle);
-        }
-    }
-
-    // folders only: import of TEI XML files (as the -t option), their Works placed under the folder
-    if(l_target_vertex != nullptr && l_target_vertex->isFullVertex() && l_target_vertex->isOfType(M1Env::FOLDER_SIID)){
-        QAction *l_import_tei = l_context_menu.addAction("Import TEI XML Text");
-        connect(l_import_tei, &QAction::triggered, m_td_parent, &M1UI::TreeDisplay::import_tei_text);
-    }
+    // function-specific actions: those of the target's Interp, then those registered by the C-level modules
+    M1MidPlane::Interp::buildContextActions(l_context_menu, m_target, m_td_parent);
 
     QAction *l_dbg_Interp_list = l_context_menu.addAction("List Interp Cache");
     connect(l_dbg_Interp_list, &QAction::triggered,

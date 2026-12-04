@@ -12,6 +12,8 @@
 #include <QTabWidget>
 
 
+#include <QPointer>
+
 class QProgressBar;
 class QLabel;
 class QPlainTextEdit;
@@ -23,7 +25,6 @@ namespace M1UI{
 class TreeDisplay;
 class FieldsPanel;
 class RollbackPanel;
-class AIChatPanel;
 
 class MainWindow: public QMainWindow {
     Q_OBJECT
@@ -39,20 +40,16 @@ private:
     M1UI::TreeDisplay* m_tree_display_right;
     M1UI::FieldsPanel* m_fields_panel;
     M1UI::RollbackPanel* m_rollback_panel;
-    QWidget* m_left_panel = nullptr;            ///< left side (toolbar + tree + import footer)
-    M1UI::AIChatPanel* m_aichat_panel = nullptr;///< "AI Chat" tab, in the tabs only while an AI chat is selected
-    bool m_keep_chat_tab = false;               ///< refresh requested by the AI Chat tab: the tab stays
-    void focusedVertex(M1Store::Item_lv2* p_vertex);
-    void aichatBusy(bool p_busy);
-    QWidget* m_edit_widget = nullptr;   ///< current "Edit" tab widget (replaced on each emitEdit)
+    QWidget* m_left_panel = nullptr;            ///< left side (toolbar + tree + progress footer)
+    QPointer<QWidget> m_edit_widget;            ///< current "Edit" tab widget (replaced on each emitEdit)
+    void editPanelBusy(bool p_busy);
 
-    // TEI import from a folder's context menu (see importTeiFiles())
-    QWidget* m_import_footer = nullptr;             ///< footer of the left panel: label + progress bar (hidden when idle)
-    QLabel* m_import_label = nullptr;
-    QProgressBar* m_import_progress = nullptr;
-    QWidget* m_warnings_widget = nullptr;           ///< "Import warnings" tab (nullptr when not shown)
+    // progress of long operations (see showProgress())
+    QWidget* m_progress_footer = nullptr;           ///< footer of the left panel: label + progress bar (hidden when idle)
+    QLabel* m_progress_label = nullptr;
+    QProgressBar* m_progress_bar = nullptr;
+    QWidget* m_warnings_widget = nullptr;           ///< warnings tab (nullptr when not shown, see addWarnings())
     QPlainTextEdit* m_warnings_text = nullptr;
-    void addImportWarnings(const QStringList& p_warnings);
     void acknowledgeWarnings();
 
     void closeEvent(QCloseEvent *event);
@@ -61,7 +58,10 @@ public:
     ~MainWindow();
 
     void purge();
-    void importTeiFiles(M1Store::Item_lv2* p_folder, const QStringList& p_files);
+    void releaseEditWidget();
+    void showProgress(const QString& p_label, double p_fraction);
+    void hideProgress();
+    void addWarnings(const QString& p_tab_title, const QStringList& p_warnings);
     // virtual void mouseMoveEvent(QMouseEvent *p_event);
 public slots:
     void htmlReceive(const QString& p_html);

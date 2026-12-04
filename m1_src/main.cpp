@@ -4,13 +4,12 @@
 
 #include "m1D_main_window.h"
 #include "m1A_env.h"
-#include "m1B_tei_interface.h"
+#include "m1C_tei_interface.h"
 #include "m1B_json_interface.h"
 #include "m1B_store.h"
 #include "m1B_graph_init.h"
 #include "m1C_interp.h"
 #include "m1B_archive.h"
-#include "m1B_aichat.h"
 
 #include <QMessageBox>
 #include <QTimer>
@@ -124,7 +123,6 @@ int main(int argc, char *argv[])
     M1MidPlane::Interp::init();
     M1UI::TreeRow::init();
 
-    M1Store::TEIInterface::init();
     M1Store::JsonInterface::init();
 
     // bulk imports are not logged: if one crashes, recovery returns to the state before it.
@@ -162,7 +160,7 @@ int main(int argc, char *argv[])
     if(l_program_options_vm.count("load-tei-1")){
         try{
             std::cout << "Loading TEI file (Gita Style) ..." << std::endl;
-            M1Store::TEIInterface::loadTei1("../gitaDnl/bg_final_ex.xml");
+            M1MidPlane::TEIInterface::loadTei1("../gitaDnl/bg_final_ex.xml");
             qCDebug(g_cat_main).noquote() << "End of TEI XML (1) loading";
             // std::_Exit(0);
         }
@@ -176,7 +174,7 @@ int main(int argc, char *argv[])
         try{
             QString l_file_name = QString::fromStdString(l_program_options_vm["load-tei"].as<std::string>());
             qCDebug(g_cat_main).noquote() << "TEI XML loading file:" << l_file_name;
-            M1Store::TEIInterface::loadTeiGeneric(l_file_name);
+            M1MidPlane::TEIInterface::loadTeiGeneric(l_file_name);
             // std::_Exit(0);
         }
         catch(const M1Env::M1Exception& e){
@@ -189,7 +187,7 @@ int main(int argc, char *argv[])
     // if(l_program_options_vm.count("load-tei-2")){
     //     try{
     //         std::cout << "Loading TEI file (Plato style) ..." << std::endl;
-    //         M1Store::TEIInterface::loadTei2("../../Greek_Translation_alignment_claude/PR05_emb.xml");
+    //         M1MidPlane::TEIInterface::loadTei2("../../Greek_Translation_alignment_claude/PR05_emb.xml");
     //         qCDebug(g_cat_main).noquote() << "End of TEI (2) XML loading";
     //         // std::_Exit(0);
     //     }
@@ -201,7 +199,7 @@ int main(int argc, char *argv[])
     // if(l_program_options_vm.count("load-tei-3")){
     //     try{
     //         std::cout << "Loading TEI file (Plato style with embedded <w>) ..." << std::endl;
-    //         M1Store::TEIInterface::loadTei3("../../Greek_Translation_alignment_claude/PR05_emb.xml");
+    //         M1MidPlane::TEIInterface::loadTei3("../../Greek_Translation_alignment_claude/PR05_emb.xml");
     //         qCDebug(g_cat_main).noquote() << "End of TEI (3) XML loading";
     //         // std::_Exit(0);
     //     }
@@ -213,8 +211,8 @@ int main(int argc, char *argv[])
 
     if(l_import) M1Store::Archive::resume();
 
-    // ongoing AI chats started more than 24 hours ago are closed (warning on stdout)
-    M1Store::AIChat::closeStaleChats();
+    // C-level startup tasks (e.g. stale AI chats closed)
+    M1MidPlane::Interp::startupTasks();
 
     // qCDebug(g_cat_main).noquote() << "Testing g_re_final_p: " << QString("भोगिनः। विष्णोश्चलति तद्भोगोऽत्यतीव हरितोषणम् इति पाद्मे।</p>").replace(g_re_final_p, "");
 

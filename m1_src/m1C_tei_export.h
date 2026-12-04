@@ -1,12 +1,15 @@
-#ifndef M1B_TEI_EXPORT_H
-#define M1B_TEI_EXPORT_H
+#ifndef M1C_TEI_EXPORT_H
+#define M1C_TEI_EXPORT_H
 
 #include <QString>
 #include <QList>
 
 namespace M1Store{
-
 class Item_lv2;
+}
+
+namespace M1MidPlane{
+
 
 /**
  * @brief Graph --> TEI XML: the reverse of the body part of TEIInterface::loadTeiInternal()
@@ -23,19 +26,19 @@ class Item_lv2;
  */
 class TEIExport{
 public:
-    static bool isTeiNode(const Item_lv2* p_node);
-    static QList<Item_lv2*> children(const Item_lv2* p_node);
-    static QString element(const Item_lv2* p_node, const int p_indent = 0);
-    static QString textBody(const Item_lv2* p_text, const int p_indent = 0);
+    static bool isTeiNode(const M1Store::Item_lv2* p_node);
+    static QList<M1Store::Item_lv2*> children(const M1Store::Item_lv2* p_node);
+    static QString element(const M1Store::Item_lv2* p_node, const int p_indent = 0);
+    static QString textBody(const M1Store::Item_lv2* p_text, const int p_indent = 0);
 private:
-    static bool isBlock(const Item_lv2* p_node);
-    static bool isStructural(const Item_lv2* p_node);
-    static bool isGeneratedHeading(const Item_lv2* p_parent, const Item_lv2* p_child);
-    static QString attributes(const Item_lv2* p_node);
-    static QString content(const Item_lv2* p_node, const int p_indent);
-    static QString chunk(const Item_lv2* p_chunk, const int p_indent);
+    static bool isBlock(const M1Store::Item_lv2* p_node);
+    static bool isStructural(const M1Store::Item_lv2* p_node);
+    static bool isGeneratedHeading(const M1Store::Item_lv2* p_parent, const M1Store::Item_lv2* p_child);
+    static QString attributes(const M1Store::Item_lv2* p_node);
+    static QString content(const M1Store::Item_lv2* p_node, const int p_indent);
+    static QString chunk(const M1Store::Item_lv2* p_chunk, const int p_indent);
 };
 
-} // namespace M1Store
+} // namespace M1MidPlane
 
-#endif // M1B_TEI_EXPORT_H
+#endif // M1C_TEI_EXPORT_H

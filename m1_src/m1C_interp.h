@@ -19,6 +19,9 @@
 #include <QPlainTextEdit>
 
 #include <memory>
+#include <functional>
+
+class QMenu;
 
 namespace M1MidPlane{
     class Interp;
@@ -160,8 +163,18 @@ class Interp : public QObject{
     friend class WfWUnit;
     friend class HighlightInterp;
     Q_OBJECT
+public:
+    /**
+     * @brief Adds context menu actions for an item, whatever its Interp class (see registerContextActions())
+     *
+     * Parameters: the menu, the Interp of the clicked row's target, the tree the menu was opened from (parent of the
+     * dialogs; its main window is refreshed after a change of the graph)
+     */
+    using ContextActionProvider = std::function<void(QMenu&, const std::shared_ptr<Interp>&, M1UI::TreeDisplay*)>;
 private:
     static std::map<M1Env::ItemID, std::shared_ptr<Interp>> cm_interp_map;
+    /// see registerContextActions()
+    static std::vector<ContextActionProvider> cm_context_action_providers;
 
     QTextEdit* m_text_edit = nullptr;
 
@@ -184,12 +197,22 @@ protected:
     virtual QString dbgOneLinerVirtual();
 public:
     static void init();
+    static void startupTasks();
     static void invalidateAllCaches();
     static std::shared_ptr<Interp> getInterp(M1Store::Item_lv2* p_myself);
     static QString dbgMapContents(bool p_html);
     static QString pageHtml(M1Store::Item_lv2* p_item);
     static void garbageCollect();
     static void clearCache();
+    static void forget(M1Env::ItemID p_id);
+    static void registerContextActions(ContextActionProvider p_provider);
+    static void buildContextActions(QMenu& p_menu, const std::shared_ptr<Interp>& p_interp, M1UI::TreeDisplay* p_tree);
+
+    /// context menu actions specific to this Interp (added after the generic ones, before those of registerContextActions())
+    virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){}
+    /// true: this Interp must survive clearCache() and garbageCollect() (e.g. while it awaits a network answer)
+    virtual bool keepInCache(){return false;}
+    virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);
 
     bool isEmpty(){return m_myself == nullptr;}
     QString getHtml(const M1Store::Item_lv2* p_edge);
@@ -272,6 +295,7 @@ public:
     WorkInterp(M1Store::Item_lv2* p_myself);
     virtual QString className() {return "WorkInterp";}
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
+    virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree);
 };
 
 class TextInterp : public Interp{
@@ -290,6 +314,7 @@ public:
 
     TextInterp(M1Store::Item_lv2* p_myself);
     virtual QString className() {return "TextInterp";}
+    virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree);
     // virtual QIcon* edgeIcon(const M1Store::Item_lv2* p_edge);
     // virtual QIcon* vertexIcon(const M1Store::Item_lv2* p_edge=nullptr);
     // virtual bool displayOpenClose(){ return false; }
@@ -661,6 +686,7 @@ public:
     virtual QString className() {return "LexiconEntryInterp";}
     virtual QString getHtmlVirtual();
     QString occurrencesHtml(int p_start);
+    virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);
     virtual QWidget* get_edit_widget();
 public slots:
     void save_entry();
@@ -703,6 +729,7 @@ public:
 
     TEI_DivInterp(M1Store::Item_lv2* p_myself);
     virtual QString className() {return "TEI_DivInterp";}
+    virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree);
     virtual void buildTextDoc(TEI_DocBuilder& p_builder);
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();

@@ -78,7 +78,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include "m1B_archive.h"
-#include "m1B_tei_interface.h"
+#include "m1C_tei_interface.h"
 #include <QLineEdit>
 #include <QListWidget>
 
@@ -647,7 +647,7 @@ public slots:
         NameTermChoice l_nt;
         M1Store::Item_lv2* l_work = nullptr;
         if(l_name_term){
-            l_work = M1Store::TEIInterface::workOf(l_P);
+            l_work = M1MidPlane::TEIInterface::workOf(l_P);
             if(l_work == nullptr){
                 QMessageBox::warning(this, l_title, "This text does not belong to a work: no lexicon to hold the key.");
                 return;
@@ -761,7 +761,7 @@ public slots:
                 l_q->setText_lv1(QString("[%1] %2").arg(p_tag).arg(l_joined));
                 // occurrence of the lexicon entry of the key (created if new)
                 if(l_name_term)
-                    M1Store::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined);
+                    M1MidPlane::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined);
             }
             qCDebug(g_cat_tmp_spotlight).noquote() << "TEI edit, new <" + p_tag + ">:" << l_q->dbgShort() << "in" << l_P->dbgShort();
         }
@@ -1080,9 +1080,9 @@ private:
      */
     bool nameTermDialog(const QString& p_tag, const QString& p_title, const QString& p_preview, M1Store::Item_lv2* p_work, NameTermChoice& p_out){
         const bool l_is_name = p_tag == "name";
-        const QList<M1Store::TEIInterface::LexiconKey> l_all_keys = M1Store::TEIInterface::lexiconKeys(p_work);
+        const QList<M1MidPlane::TEIInterface::LexiconKey> l_all_keys = M1MidPlane::TEIInterface::lexiconKeys(p_work);
         QSet<QString> l_existing;
-        QList<M1Store::TEIInterface::LexiconKey> l_choosable;
+        QList<M1MidPlane::TEIInterface::LexiconKey> l_choosable;
         for(const auto& l_k : l_all_keys){
             l_existing.insert(l_k.m_key);
             if((l_k.m_category == "term") != l_is_name) l_choosable.append(l_k);
@@ -1130,7 +1130,7 @@ private:
         QComboBox* l_type = nullptr;
         if(l_is_name){
             l_type = new QComboBox(&l_dialog);
-            for(const QString& l_cat : M1Store::TEIInterface::lexiconCategoryList())
+            for(const QString& l_cat : M1MidPlane::TEIInterface::lexiconCategoryList())
                 if(l_cat != "term") l_type->addItem(l_cat, l_cat);
             l_form->addRow("Type:", l_type);
         }

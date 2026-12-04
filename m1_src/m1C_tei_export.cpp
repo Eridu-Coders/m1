@@ -1,4 +1,4 @@
-#include "m1B_tei_export.h"
+#include "m1C_tei_export.h"
 #include "m1B_lv2_item.h"
 #include "m1B_lv2_iterators.h"
 #include "m1B_graph_init.h"
@@ -10,7 +10,7 @@
  * @param p_node the item to test (nullptr allowed)
  * @return true if it is a TEI body node
  */
-bool M1Store::TEIExport::isTeiNode(const Item_lv2* p_node){
+bool M1MidPlane::TEIExport::isTeiNode(const M1Store::Item_lv2* p_node){
     return p_node != nullptr && p_node->isFullVertex() &&
            (p_node->isOfType(M1Env::TEXT_DIV_SIID) || p_node->isOfType(M1Env::TEXT_PARA_SIID) ||
             p_node->isOfType(M1Env::TEXT_QUOTE_SIID) || p_node->isOfType(M1Env::TEXT_EG_SIID) ||
@@ -26,9 +26,9 @@ bool M1Store::TEIExport::isTeiNode(const Item_lv2* p_node){
  * @param p_node the node (a text or a TEI body node)
  * @return the children
  */
-QList<M1Store::Item_lv2*> M1Store::TEIExport::children(const Item_lv2* p_node){
-    QList<Item_lv2*> l_ret;
-    for(Item_lv2_iterator l_it = p_node->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
+QList<M1Store::Item_lv2*> M1MidPlane::TEIExport::children(const M1Store::Item_lv2* p_node){
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = p_node->getIteratorAuto(); !l_it.beyondEnd(); l_it.next())
         if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) && isTeiNode(l_it.at()->getTarget_lv2()))
             l_ret.append(l_it.at()->getTarget_lv2());
     return l_ret;
@@ -39,7 +39,7 @@ QList<M1Store::Item_lv2*> M1Store::TEIExport::children(const Item_lv2* p_node){
  * @param p_node the node
  * @return true if it is a block node
  */
-bool M1Store::TEIExport::isBlock(const Item_lv2* p_node){
+bool M1MidPlane::TEIExport::isBlock(const M1Store::Item_lv2* p_node){
     return !p_node->isOfType(M1Env::TEXT_CHUNK_SIID);
 }
 
@@ -48,7 +48,7 @@ bool M1Store::TEIExport::isBlock(const Item_lv2* p_node){
  * @param p_node the node
  * @return true for <div>, <list>, <table>, <row> and <figure>
  */
-bool M1Store::TEIExport::isStructural(const Item_lv2* p_node){
+bool M1MidPlane::TEIExport::isStructural(const M1Store::Item_lv2* p_node){
     return p_node->isOfType(M1Env::TEXT_DIV_SIID) || p_node->isOfType(M1Env::TEXT_LIST_SIID) ||
            p_node->isOfType(M1Env::TEXT_TABLE_SIID) || p_node->isOfType(M1Env::TEXT_ROW_SIID) ||
            p_node->isOfType(M1Env::TEXT_FIGURE_SIID);
@@ -60,12 +60,12 @@ bool M1Store::TEIExport::isStructural(const Item_lv2* p_node){
  * @param p_child the child to test
  * @return true if it is the generated heading
  */
-bool M1Store::TEIExport::isGeneratedHeading(const Item_lv2* p_parent, const Item_lv2* p_child){
+bool M1MidPlane::TEIExport::isGeneratedHeading(const M1Store::Item_lv2* p_parent, const M1Store::Item_lv2* p_child){
     if(!p_parent->isOfType(M1Env::TEXT_DIV_SIID) || !p_child->isOfType(M1Env::TEXT_CHUNK_SIID) ||
        p_child->getField(M1Env::TEI_TAG_NAME_SIID) != QString("head")) return false;
     const QString l_div_type = p_parent->getField(M1Env::TEI_TYPE_ATTR_SIID);
     if(l_div_type != "question" && l_div_type != "answer") return false;
-    const QList<Item_lv2*> l_sub = children(p_child);
+    const QList<M1Store::Item_lv2*> l_sub = children(p_child);
     return l_sub.size() == 1 && l_sub.first()->getField(M1Env::TEI_TAG_NAME_SIID) == QString("Characters") &&
            QString(l_sub.first()->text()) == (l_div_type == "question" ? "Question:" : "Answer:");
 }
@@ -75,7 +75,7 @@ bool M1Store::TEIExport::isGeneratedHeading(const Item_lv2* p_parent, const Item
  * @param p_node the node
  * @return the attributes, "" if none
  */
-QString M1Store::TEIExport::attributes(const Item_lv2* p_node){
+QString M1MidPlane::TEIExport::attributes(const M1Store::Item_lv2* p_node){
     static const QList<QPair<const char*, const M1Env::SpecialItemID*>> l_attr_fields = {
         {"type", &M1Env::TEI_TYPE_ATTR_SIID}, {"n", &M1Env::TEI_N_ATTR_SIID}, {"place", &M1Env::TEI_PLACE_ATTR_SIID},
         {"rend", &M1Env::TEI_REND_ATTR_SIID}, {"level", &M1Env::TEI_LEVEL_ATTR_SIID}, {"when", &M1Env::TEI_WHEN_ATTR_SIID},
@@ -111,13 +111,13 @@ QString M1Store::TEIExport::attributes(const Item_lv2* p_node){
  * @param p_indent indentation level of the node itself (its block children get p_indent + 1)
  * @return the content
  */
-QString M1Store::TEIExport::content(const Item_lv2* p_node, const int p_indent){
+QString M1MidPlane::TEIExport::content(const M1Store::Item_lv2* p_node, const int p_indent){
     const QString l_child_indent = QString("  ").repeated(p_indent + 1);
     const bool l_structural = isStructural(p_node);
     QString l_ret;
     bool l_first_inline = true;
     bool l_has_block = false;
-    for(const Item_lv2* l_child : children(p_node)){
+    for(const M1Store::Item_lv2* l_child : children(p_node)){
         if(isGeneratedHeading(p_node, l_child)) continue;
         if(isBlock(l_child) || l_structural){
             l_ret += "\n" + l_child_indent + element(l_child, p_indent + 1);
@@ -142,7 +142,7 @@ QString M1Store::TEIExport::content(const Item_lv2* p_node, const int p_indent){
  * @param p_indent indentation level (for block children, if any)
  * @return the chunk as TEI
  */
-QString M1Store::TEIExport::chunk(const Item_lv2* p_chunk, const int p_indent){
+QString M1MidPlane::TEIExport::chunk(const M1Store::Item_lv2* p_chunk, const int p_indent){
     const QString l_tag = p_chunk->getField(M1Env::TEI_TAG_NAME_SIID);
     if(l_tag == "Characters" || l_tag.isEmpty()) return QString(p_chunk->text()).toHtmlEscaped();
 
@@ -167,14 +167,14 @@ QString M1Store::TEIExport::chunk(const Item_lv2* p_chunk, const int p_indent){
  * @param p_indent indentation level of the node (2 spaces per level; the first line is not indented, the caller places it)
  * @return the node as TEI, "" if it is not a TEI body node
  */
-QString M1Store::TEIExport::element(const Item_lv2* p_node, const int p_indent){
+QString M1MidPlane::TEIExport::element(const M1Store::Item_lv2* p_node, const int p_indent){
     if(!isTeiNode(p_node)) return QString();
     if(p_node->isOfType(M1Env::TEXT_CHUNK_SIID)) return chunk(p_node, p_indent);
 
     // <eg>: preformatted, its single Characters chunk as is (line breaks kept)
     if(p_node->isOfType(M1Env::TEXT_EG_SIID)){
         QString l_text;
-        for(const Item_lv2* l_child : children(p_node)) l_text += QString(l_child->text()).toHtmlEscaped();
+        for(const M1Store::Item_lv2* l_child : children(p_node)) l_text += QString(l_child->text()).toHtmlEscaped();
         return QString("<eg xml:space=\"preserve\"%1>%2</eg>").arg(attributes(p_node), l_text);
     }
     // <figure>: the node stands for both <figure> and its <graphic>
@@ -199,10 +199,10 @@ QString M1Store::TEIExport::element(const Item_lv2* p_node, const int p_indent){
  * @param p_indent indentation level of the top-level nodes
  * @return the content of <body>
  */
-QString M1Store::TEIExport::textBody(const Item_lv2* p_text, const int p_indent){
+QString M1MidPlane::TEIExport::textBody(const M1Store::Item_lv2* p_text, const int p_indent){
     QString l_ret;
     const QString l_indent = QString("  ").repeated(p_indent);
-    for(const Item_lv2* l_child : children(p_text))
+    for(const M1Store::Item_lv2* l_child : children(p_text))
         l_ret += l_indent + element(l_child, p_indent) + "\n";
     return l_ret;
 }

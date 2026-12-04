@@ -18,8 +18,8 @@ namespace M1Store{
 /**
  * @brief Gemini REST backend of the AI chats (the only Gemini-specific code): model list and streamed generateContent
  *
- * Stateless: every request carries the system part and the whole conversation (see AIChat::systemPrompt() and
- * AIChat::requestTurns()). The API key and the prices come from the settings file m1_settings.ini in the storage root
+ * Stateless: every request carries the system part and the whole conversation (see M1MidPlane::AIChatInterp::systemPrompt() and
+ * M1MidPlane::AIChatInterp::requestTurns()). The API key and the prices come from the settings file m1_settings.ini in the storage root
  * (see settings()); the key never goes into the graph.
  *
  * One request at a time. Results come as signals: progress() while the answer streams in, then finished() or failed().

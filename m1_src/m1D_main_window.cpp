@@ -3,8 +3,7 @@
 
 #include "m1A_env.h"
 #include "m1D_main_window.h"
-#include "m1D_aichat_panel.h"
-#include "m1B_aichat.h"
+#include "m1D_edit_panel.h"
 #include "m1D_tree_display.h"
 #include "m1D_fields_panel.h"
 #include "m1D_rollback_panel.h"
@@ -32,7 +31,6 @@
 #include <QPlainTextEdit>
 #include <QFileInfo>
 #include <QApplication>
-#include "m1B_tei_interface.h"
 #include "m1B_graph_init.h"
 #include "m1B_lv2_iterators.h"
 
@@ -138,18 +136,18 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_tree_display_left = new M1UI::TreeDisplay(l_left_panel, this);
     l_panel_layout->addWidget(m_tree_display_left);
 
-    // footer: progress of TEI imports (hidden when idle)
-    m_import_footer = new QWidget(l_left_panel);
+    // footer: progress of long operations, e.g. TEI imports (hidden when idle, see showProgress())
+    m_progress_footer = new QWidget(l_left_panel);
     QHBoxLayout* l_footer_layout = new QHBoxLayout();
     l_footer_layout->setContentsMargins(0, 0, 0, 0);
-    m_import_footer->setLayout(l_footer_layout);
-    m_import_label = new QLabel(m_import_footer);
-    l_footer_layout->addWidget(m_import_label);
-    m_import_progress = new QProgressBar(m_import_footer);
-    m_import_progress->setRange(0, 1000);
-    l_footer_layout->addWidget(m_import_progress, 1);
-    l_panel_layout->addWidget(m_import_footer);
-    m_import_footer->hide();
+    m_progress_footer->setLayout(l_footer_layout);
+    m_progress_label = new QLabel(m_progress_footer);
+    l_footer_layout->addWidget(m_progress_label);
+    m_progress_bar = new QProgressBar(m_progress_footer);
+    m_progress_bar->setRange(0, 1000);
+    l_footer_layout->addWidget(m_progress_bar, 1);
+    l_panel_layout->addWidget(m_progress_footer);
+    m_progress_footer->hide();
 
     m_tab_widget = new QTabWidget(m_central_widget);
     m_central_widget->addWidget(m_tab_widget);
@@ -177,10 +175,6 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_rollback_panel = new M1UI::RollbackPanel(m_tab_widget);
     m_tab_widget->addTab(m_rollback_panel, "Rollback");
 
-    // AI chats (added to the tabs when an AI chat is selected, see focusedVertex())
-    m_aichat_panel = new M1UI::AIChatPanel(m_tab_widget);
-    m_aichat_panel->hide();
-
     m_menubar = new QMenuBar(this);
     m_menubar->setObjectName("menubar");
     // m_menubar->setGeometry(QRect(0, 0, 800, 20));
@@ -199,14 +193,6 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
                      m_fields_panel, &M1UI::FieldsPanel::setVertex);
     QObject::connect(m_fields_panel, &M1UI::FieldsPanel::fieldsSaved,
                      this, &MainWindow::fieldsSaved);
-    QObject::connect(m_tree_display_left, &M1UI::TreeDisplay::emitFocusedVertex,
-                     this, &MainWindow::focusedVertex);
-    QObject::connect(m_aichat_panel, &M1UI::AIChatPanel::busyChanged, this, &MainWindow::aichatBusy);
-    QObject::connect(m_aichat_panel, &M1UI::AIChatPanel::graphChanged, this, [this](){
-        m_keep_chat_tab = true;
-        refreshTrees();
-        m_keep_chat_tab = false;
-    });
     QObject::connect(l_et_combo, &QComboBox::activated,
                      m_tree_display_left, &M1UI::TreeDisplay::edgeTypeSelected);
     QObject::connect(l_vt_combo, &QComboBox::activated,
@@ -245,33 +231,27 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
 }
 
 /**
- * @brief [slot] vertex selected in the left tree: an AI chat --> "AI Chat" tab shown (and made current), anything else
- * --> tab removed. Nothing changes while the tab awaits an answer, or during a refresh it requested
- * @param p_vertex the vertex
+ * @brief [slot] the edit panel shown in the Edit tab works (or no longer): left panel and other tabs disabled meanwhile
+ * (see EditPanel::busyChanged())
+ * @param p_busy true while it works
  */
-void M1UI::MainWindow::focusedVertex(M1Store::Item_lv2* p_vertex){
-    if(m_aichat_panel->isBusy()) return;
-    const int l_index = m_tab_widget->indexOf(m_aichat_panel);
-    if(M1Store::AIChat::isChat(p_vertex)){
-        m_aichat_panel->setChat(p_vertex);
-        if(l_index < 0) m_tab_widget->addTab(m_aichat_panel, "AI Chat");
-        m_tab_widget->setCurrentWidget(m_aichat_panel);
-    }
-    else if(!m_keep_chat_tab && l_index >= 0){
-        m_aichat_panel->setChat(nullptr);
-        m_tab_widget->removeTab(l_index);
-    }
+void M1UI::MainWindow::editPanelBusy(bool p_busy){
+    m_left_panel->setEnabled(!p_busy);
+    for(int i = 0; i < m_tab_widget->count(); i++)
+        if(m_tab_widget->widget(i) != m_edit_widget) m_tab_widget->setTabEnabled(i, !p_busy);
+    if(p_busy && m_edit_widget != nullptr) m_tab_widget->setCurrentWidget(m_edit_widget);
 }
 
 /**
- * @brief [slot] the AI Chat tab awaits an answer (or no longer): left tree and other tabs disabled meanwhile
- * @param p_busy true while waiting
+ * @brief Takes the current edit widget out of the tabs (not deleted: it belongs to its Interp), e.g. before an operation
+ * that may change or release the items it shows
  */
-void M1UI::MainWindow::aichatBusy(bool p_busy){
-    m_left_panel->setEnabled(!p_busy);
-    for(int i = 0; i < m_tab_widget->count(); i++)
-        if(m_tab_widget->widget(i) != m_aichat_panel) m_tab_widget->setTabEnabled(i, !p_busy);
-    if(p_busy) m_tab_widget->setCurrentWidget(m_aichat_panel);
+void M1UI::MainWindow::releaseEditWidget(){
+    if(m_edit_widget != nullptr){
+        int l_index = m_tab_widget->indexOf(m_edit_widget);
+        if(l_index >= 0) m_tab_widget->removeTab(l_index);
+    }
+    m_edit_widget = nullptr;
 }
 
 void M1UI::MainWindow::purge(){
@@ -309,6 +289,13 @@ void M1UI::MainWindow::setHtmlNoTabSwitch(const QString& p_html){
         m_web_view->setHtml(p_html);
 }
 
+/**
+ * @brief [slot] new edit widget (row clicked in the left tree): replaces the previous one in the Edit tab
+ *
+ * An EditPanel gives its own tab title, may ask to become the current tab, locks the rest of the window while it works
+ * (busyChanged()) and gets the trees rebuilt after a change of the graph (graphChanged()), the Edit tab staying as it is
+ * @param p_edit_widget the widget
+ */
 void M1UI::MainWindow::editReceive(QWidget *p_edit_widget){
     M1_FUNC_ENTRY(g_cat_main_window, QString("Item"));
 
@@ -316,9 +303,16 @@ void M1UI::MainWindow::editReceive(QWidget *p_edit_widget){
     if(m_edit_widget != nullptr){
         int l_index = m_tab_widget->indexOf(m_edit_widget);
         if(l_index >= 0) m_tab_widget->removeTab(l_index);
+        if(qobject_cast<M1UI::EditPanel*>(m_edit_widget) != nullptr) m_edit_widget->disconnect(this);
     }
     m_edit_widget = p_edit_widget;
-    m_tab_widget->addTab(p_edit_widget, "Edit");
+    M1UI::EditPanel* l_panel = qobject_cast<M1UI::EditPanel*>(p_edit_widget);
+    m_tab_widget->addTab(p_edit_widget, l_panel != nullptr ? l_panel->tabTitle() : QString("Edit"));
+    if(l_panel != nullptr){
+        QObject::connect(l_panel, &M1UI::EditPanel::busyChanged, this, &MainWindow::editPanelBusy);
+        QObject::connect(l_panel, &M1UI::EditPanel::graphChanged, this, &MainWindow::refreshTrees);
+        if(l_panel->wantsFocus()) m_tab_widget->setCurrentWidget(l_panel);
+    }
 
     qCDebug(g_cat_main_window) << QString("p_edit_widget geometry") << p_edit_widget->geometry();
     M1_FUNC_EXIT
@@ -345,11 +339,7 @@ void M1UI::MainWindow::refresh(){
     M1_FUNC_ENTRY(g_cat_main_window, QString("Refresh"));
     // the current edit widget may belong to an Interp that is about to be released --> take it out of the tabs
     // (not deleted, consistent with editReceive(); the Interp may still hold pointers to it)
-    if(m_edit_widget != nullptr){
-        int l_index = m_tab_widget->indexOf(m_edit_widget);
-        if(l_index >= 0) m_tab_widget->removeTab(l_index);
-        m_edit_widget = nullptr;
-    }
+    releaseEditWidget();
     M1Store::Item_lv2* l_vertex = m_fields_panel->vertex();
     M1MidPlane::Interp::clearCache();
     M1UI::TreeRow::invalidateAllCaches();
@@ -389,11 +379,7 @@ void M1UI::MainWindow::rollback(int p_count){
     }
 
     // the Edit tab may show items that are about to disappear
-    if(m_edit_widget != nullptr){
-        int l_index = m_tab_widget->indexOf(m_edit_widget);
-        if(l_index >= 0) m_tab_widget->removeTab(l_index);
-        m_edit_widget = nullptr;
-    }
+    releaseEditWidget();
 
     const QString l_error = M1Store::Archive::rollback(p_count);
     if(!l_error.isEmpty()) QMessageBox::warning(this, "Rollback", l_error);
@@ -410,8 +396,9 @@ void M1UI::MainWindow::rollback(int p_count){
 /**
  * @brief click on an internal link of the HTML view:
  * - https://m1.invalid/item/<ItemID>: go to that vertex in the left tree, with the usual consequences (history, right-hand panels)
- * - https://m1.invalid/occurrences/<entry ItemID>/<start>: replace the "Next 10 occurrences" link of a lexicon entry's page
- *   with the next occurrence paragraphs (in place, the page is not reloaded)
+ * - https://m1.invalid/<action>/<ItemID>/<args...>: handled by the item's Interp (Interp::internalLink()), which gives an
+ *   element of the current page and the HTML replacing it (in place, the page is not reloaded), e.g. the "Next 10
+ *   occurrences" link of a lexicon entry's page
  */
 void M1UI::MainWindow::internalLinkClicked(const QUrl& p_url){
     const QStringList l_parts = p_url.path().split('/', Qt::SkipEmptyParts);
@@ -424,14 +411,14 @@ void M1UI::MainWindow::internalLinkClicked(const QUrl& p_url){
 
     if(l_parts.size() == 2 && l_parts[0] == "item")
         m_tree_display_left->gotoVertexAndShow(l_vertex);
-    else if(l_parts.size() == 3 && l_parts[0] == "occurrences"){
-        const int l_start = l_parts[2].toInt(&l_ok);
-        auto l_entry = std::dynamic_pointer_cast<M1MidPlane::LexiconEntryInterp>(M1MidPlane::Interp::getInterp(l_vertex));
-        if(!l_ok || l_entry == nullptr) return;
-        // the fragment is passed as a JSON string literal (array of 1) --> no escaping issue
-        const QString l_js_string = QString::fromUtf8(QJsonDocument(QJsonArray{l_entry->occurrencesHtml(l_start)}).toJson(QJsonDocument::Compact));
+    else{
+        // any other action: handled by the item's Interp, which gives an element of the page and its replacement
+        QString l_element_id, l_html;
+        if(!M1MidPlane::Interp::getInterp(l_vertex)->internalLink(l_parts[0], l_parts.mid(2), l_element_id, l_html)) return;
+        // both passed as JSON string literals (array of 2) --> no escaping issue
+        const QString l_js_array = QString::fromUtf8(QJsonDocument(QJsonArray{l_element_id, l_html}).toJson(QJsonDocument::Compact));
         m_web_view->page()->runJavaScript(
-            QString("(function(){var e = document.getElementById('m1-more-occ'); if(e) e.outerHTML = %1[0];})();").arg(l_js_string));
+            QString("(function(){var a = %1; var e = document.getElementById(a[0]); if(e) e.outerHTML = a[1];})();").arg(l_js_array));
     }
 }
 
@@ -444,107 +431,32 @@ void M1UI::MainWindow::closeEvent(QCloseEvent *event){
 }
 
 /**
- * @brief import of TEI XML files (as the -t option) from a folder's context menu, with progress in the left panel's footer
- *
- * One transaction per file (each import can be undone from the Rollback tab). The Work of each imported file is placed
- * under p_folder (folder --OWNS--> Work, if not there already). Warnings go to the "Import warnings" tab. On a blocking
- * error, the failed file's partial data is rolled back, the files already imported are kept, the remaining ones are not
- * imported, and the error is shown in a pop-up
- *
- * @param p_folder the folder whose context menu was used
- * @param p_files the TEI files, in import order
+ * @brief Shows (or updates) the progress footer of the left panel, for a long operation. Events are processed (user input
+ * excluded), so that the footer is repainted
+ * @param p_label what is being done
+ * @param p_fraction [0, 1] part already done
  */
-void M1UI::MainWindow::importTeiFiles(M1Store::Item_lv2* p_folder, const QStringList& p_files){
-    M1_FUNC_ENTRY(g_cat_main_window, QString("Import of %1 TEI file(s)").arg(p_files.size()))
-    if(p_folder == nullptr || p_files.isEmpty()){
-        M1_FUNC_EXIT
-        return;
-    }
-    // the Edit tab may show items affected by the import (and would be released by the final refresh anyway)
-    if(m_edit_widget != nullptr){
-        int l_index = m_tab_widget->indexOf(m_edit_widget);
-        if(l_index >= 0) m_tab_widget->removeTab(l_index);
-        m_edit_widget = nullptr;
-    }
-
-    const int l_n = p_files.size();
-    m_import_progress->setValue(0);
-    m_import_footer->show();
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-
-    QStringList l_warnings;
-    QString l_error;
-    int l_done = 0;
-    for(int l_i = 0; l_i < l_n; l_i++){
-        const QString l_path = p_files[l_i];
-        const QString l_name = QFileInfo(l_path).fileName();
-        m_import_label->setText(QString("Importing %1/%2: %3").arg(l_i + 1).arg(l_n).arg(l_name));
-        m_import_progress->setValue(l_i * 1000 / l_n);
-        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-        M1Store::TEIInterface::setProgressCallback([this, l_i, l_n](double p_fraction){
-            m_import_progress->setValue(int((l_i + std::clamp(p_fraction, 0.0, 1.0)) * 1000 / l_n));
-            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-        });
-
-        const int l_tx_before = M1Store::Archive::transactionCount();
-        try{
-            M1Store::Transaction l_archive_tx(QString("Import TEI %1").arg(l_name));
-            M1Store::TEIInterface::loadTeiGeneric(l_path);
-            // the Work under the folder, once
-            M1Store::Item_lv2* l_work = M1Store::TEIInterface::lastWork();
-            if(l_work != nullptr){
-                bool l_already = false;
-                for(M1Store::Item_lv2_iterator l_it = p_folder->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
-                    if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
-                       l_it.at()->target_item_id() == l_work->item_id()){
-                        l_already = true;
-                        break;
-                    }
-                if(!l_already)
-                    p_folder->linkTo(l_work, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
-            }
-        }
-        catch(const M1Env::M1Exception& e){
-            l_error = QString("%1 (error %2)").arg(e.message()).arg(e.code());
-        }
-        catch(const std::exception& e){
-            l_error = QString(e.what());
-        }
-        catch(...){
-            l_error = "unknown error";
-        }
-        for(const QString& l_warning : M1Store::TEIInterface::warnings())
-            l_warnings.append(QString("%1: %2").arg(l_name, l_warning));
-
-        if(!l_error.isEmpty()){
-            // partial data of the failed file (its transaction was committed while the exception unwound)
-            QString l_rollback_error;
-            if(M1Store::Archive::transactionCount() > l_tx_before) l_rollback_error = M1Store::Archive::rollback(1);
-            l_error = QString("Import of %1 failed:\n%2").arg(l_name, l_error);
-            if(!l_rollback_error.isEmpty())
-                l_error += QString("\n\nThe partial import of this file could not be undone: %1").arg(l_rollback_error);
-            if(l_done > 0) l_error += QString("\n\n%1 file(s) imported before it were kept.").arg(l_done);
-            if(l_i + 1 < l_n) l_error += QString("\n%1 remaining file(s) not imported.").arg(l_n - l_i - 1);
-            break;
-        }
-        l_done++;
-    }
-    M1Store::TEIInterface::setProgressCallback(nullptr);
-    m_import_progress->setValue(1000);
-    QApplication::restoreOverrideCursor();
-    m_import_footer->hide();
-
-    refresh();
-    if(!l_warnings.isEmpty()) addImportWarnings(l_warnings);
-    if(!l_error.isEmpty()) QMessageBox::critical(this, "Import TEI XML Text", l_error);
-    else m_statusbar->showMessage(QString("%1 TEI file(s) imported").arg(l_done), 10000);
-    M1_FUNC_EXIT
+void M1UI::MainWindow::showProgress(const QString& p_label, double p_fraction){
+    m_progress_label->setText(p_label);
+    m_progress_bar->setValue(int(std::clamp(p_fraction, 0.0, 1.0) * 1000));
+    m_progress_footer->show();
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 
 /**
- * @brief appends warnings to the "Import warnings" tab (created if needed) and makes it current
+ * @brief Hides the progress footer (end of the long operation, see showProgress())
  */
-void M1UI::MainWindow::addImportWarnings(const QStringList& p_warnings){
+void M1UI::MainWindow::hideProgress(){
+    m_progress_bar->setValue(1000);
+    m_progress_footer->hide();
+}
+
+/**
+ * @brief appends warnings to the warnings tab (created if needed, titled p_tab_title) and makes it current
+ * @param p_tab_title title of the tab (e.g. "Import warnings")
+ * @param p_warnings the warnings
+ */
+void M1UI::MainWindow::addWarnings(const QString& p_tab_title, const QStringList& p_warnings){
     if(m_warnings_widget == nullptr){
         m_warnings_widget = new QWidget(m_tab_widget);
         QVBoxLayout* l_layout = new QVBoxLayout();
@@ -556,14 +468,15 @@ void M1UI::MainWindow::addImportWarnings(const QStringList& p_warnings){
         QPushButton* l_ack = new QPushButton("Acknowledge", m_warnings_widget);
         l_layout->addWidget(l_ack, 0, Qt::AlignRight);
         QObject::connect(l_ack, &QPushButton::clicked, this, &MainWindow::acknowledgeWarnings);
-        m_tab_widget->addTab(m_warnings_widget, "Import warnings");
+        m_tab_widget->addTab(m_warnings_widget, p_tab_title);
     }
+    else m_tab_widget->setTabText(m_tab_widget->indexOf(m_warnings_widget), p_tab_title);
     for(const QString& l_warning : p_warnings) m_warnings_text->appendPlainText(l_warning);
     m_tab_widget->setCurrentWidget(m_warnings_widget);
 }
 
 /**
- * @brief "Acknowledge" button of the "Import warnings" tab: the tab disappears
+ * @brief "Acknowledge" button of the warnings tab: the tab disappears
  */
 void M1UI::MainWindow::acknowledgeWarnings(){
     if(m_warnings_widget == nullptr) return;
