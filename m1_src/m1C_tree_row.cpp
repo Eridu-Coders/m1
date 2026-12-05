@@ -20,6 +20,7 @@ static const char* DRAGGED_EDGE_MIME = "application/x-m1-edge-id";
 #include <QPushButton>
 #include <QComboBox>
 #include "m1B_archive.h"
+#include "m1C_interp_files.h"
 
 // g_cat_interp_dev g_cat_tree_row
 // Q_LOGGING_CATEGORY(g_cat_interp_dev, "interp.dev") q_re_space
@@ -336,6 +337,9 @@ void M1UI::TreeRow::resizeEvent(QResizeEvent *p_event){
  */
 void M1UI::TreeRow::mouseDoubleClickEvent(QMouseEvent *p_event){
     qCDebug(g_cat_tree_row) << this->dbgOneLiner() << " double click: " << p_event->pos();
+    m_hold_timer.stop();
+    // handled by the Interp (e.g. a file pointer opens its file): no navigation
+    if(m_target != nullptr && m_target->doubleClicked()) return;
     emit gotoVertex(this->where_to_go(), this);
 }
 
@@ -450,14 +454,52 @@ void M1UI::TreeRow::dragLeaveEvent(QDragLeaveEvent *p_event){
  */
 void M1UI::TreeRow::dropEvent(QDropEvent *p_event){
     qCDebug(g_cat_interp_drag) << QString("DROP p_event") << p_event->mimeData()->text() << p_event->mimeData()->formats() << this->dbgOneLiner();
-    M1Env::ItemID l_payload_item_id = QString(p_event->mimeData()->text()).toLongLong();
-    M1Store::Item_lv2* l_item_to = M1Store::Item_lv2::getExisting(l_payload_item_id);
     const bool l_drag_top = m_drag_top;
     const bool l_drag_bottom = m_drag_bottom;
     m_drag_top = false;
     m_drag_bottom = false;
     this->repaint();
 
+    // origin of the new edge and position in its ring (Link / Move / files): middle of the row --> at the bottom of the
+    // row's vertex; top / bottom edge of the row --> above / below the row's edge, in its ring
+    M1Store::Item_lv2* l_item_from = nullptr;
+    M1Store::Item_lv2* l_edge_above = nullptr;
+    bool l_at_top = false;
+    if((l_drag_top && l_drag_bottom) || m_edge == nullptr)
+        l_item_from = this->where_to_go();
+    else{
+        // the new edge is inserted into the edge ring that m_edge belongs to --> its origin must be the owner of that ring
+        // (the parent of this row), not where_to_go() (the vertex of this row = target of m_edge). Otherwise the new edge
+        // is spliced into the parent's ring while its origin field, and the target of its reciprocal, are this row's vertex.
+        // The ring owner is determined from the ring itself, not from m_edge's origin field (which may be corrupted)
+        l_item_from = m_edge->getRingOwner_lv2();
+        if(l_item_from == nullptr){
+            qCDebug(g_cat_interp_drag) << "Drop aborted: cannot determine the owner of the ring of" << m_edge->dbgShort();
+            return;
+        }
+        if(l_drag_bottom)
+            l_edge_above = m_edge;
+        else if(m_edge->item_id() == l_item_from->firstEdge_item_id() || m_edge->item_id() == l_item_from->firstEdgeSpecial_item_id())
+            // above the first edge of the ring: "below the previous one" would put the new edge at the bottom of the ring
+            l_at_top = true;
+        else
+            l_edge_above = m_edge->get_previous_lv2();
+    }
+
+    // ---------------------------------------------- files (from a file manager) ----------------------------------
+    // whatever the drop mode: file pointers (FSFIL) created and linked at the drop place
+    const QStringList l_files = M1MidPlane::FileInterp::localFiles(p_event->mimeData());
+    if(!l_files.isEmpty() && !p_event->mimeData()->hasFormat(DRAGGED_EDGE_MIME)){
+        if(!M1MidPlane::FileInterp::acceptsFiles(l_item_from))
+            QMessageBox::warning(m_td_parent, "Import Files", QString("Files cannot be placed under \"%1\".").arg(l_item_from->text()));
+        else
+            M1MidPlane::FileInterp::importFiles(l_item_from, l_files, m_td_parent, l_edge_above, l_at_top);
+        p_event->acceptProposedAction();
+        return;
+    }
+
+    M1Env::ItemID l_payload_item_id = QString(p_event->mimeData()->text()).toLongLong();
+    M1Store::Item_lv2* l_item_to = M1Store::Item_lv2::getExisting(l_payload_item_id);
     const M1UI::TreeDisplay::DropMode l_mode = m_td_parent->dropMode();
 
     // ---------------------------------------------- Merge --------------------------------------------------------
@@ -506,31 +548,6 @@ void M1UI::TreeRow::dropEvent(QDropEvent *p_event){
         }
         // the moved edge keeps its target
         if(l_old_edge->isFullEdge()) l_item_to = l_old_edge->getTarget_lv2();
-    }
-
-    // origin of the new edge and position in its ring
-    M1Store::Item_lv2* l_item_from = nullptr;
-    M1Store::Item_lv2* l_edge_above = nullptr;
-    bool l_at_top = false;
-    if(l_drag_top && l_drag_bottom)
-        l_item_from = this->where_to_go();
-    else{
-        // the new edge is inserted into the edge ring that m_edge belongs to --> its origin must be the owner of that ring
-        // (the parent of this row), not where_to_go() (the vertex of this row = target of m_edge). Otherwise the new edge
-        // is spliced into the parent's ring while its origin field, and the target of its reciprocal, are this row's vertex.
-        // The ring owner is determined from the ring itself, not from m_edge's origin field (which may be corrupted)
-        l_item_from = m_edge->getRingOwner_lv2();
-        if(l_item_from == nullptr){
-            qCDebug(g_cat_interp_drag) << "Drop aborted: cannot determine the owner of the ring of" << m_edge->dbgShort();
-            return;
-        }
-        if(l_drag_bottom)
-            l_edge_above = m_edge;
-        else if(m_edge->item_id() == l_item_from->firstEdge_item_id() || m_edge->item_id() == l_item_from->firstEdgeSpecial_item_id())
-            // above the first edge of the ring: "below the previous one" would put the new edge at the bottom of the ring
-            l_at_top = true;
-        else
-            l_edge_above = m_edge->get_previous_lv2();
     }
 
     if(l_mode == M1UI::TreeDisplay::DropMode::Move){

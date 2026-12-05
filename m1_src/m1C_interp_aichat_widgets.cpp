@@ -22,6 +22,9 @@
 #include <QDialog>
 #include <QWebEngineView>
 #include <QSettings>
+#include <QTimer>
+#include <QPainter>
+#include <QtMath>
 
 using M1Store::Item_lv2;
 
@@ -160,6 +163,89 @@ void M1MidPlane::AIChatContextWidget::itemChanged(QListWidgetItem* p_item){
     l_folder->setLexiconElement(l_element, p_item->checkState() == Qt::Checked);
 }
 
+/** --------------------------------------------------------------- AIChatSpinner -------------------------------------
+ * @brief Sets up the rotation timer (started / stopped with the visibility of the widget)
+ * @param p_parent parent widget
+ */
+M1MidPlane::AIChatSpinner::AIChatSpinner(QWidget* p_parent) : QWidget(p_parent){
+    setFixedSize(sizeHint());
+    m_timer = new QTimer(this);
+    m_timer->setInterval(80);
+    connect(m_timer, &QTimer::timeout, this, [this](){
+        m_step = (m_step + 1) % 12;
+        update();
+    });
+}
+
+/// draws the 12 spokes, the leading one opaque, the others fading behind it
+void M1MidPlane::AIChatSpinner::paintEvent(QPaintEvent*){
+    QPainter l_painter(this);
+    l_painter.setRenderHint(QPainter::Antialiasing);
+    l_painter.translate(width() / 2.0, height() / 2.0);
+    const qreal l_radius = qMin(width(), height()) / 2.0;
+    QColor l_color = palette().color(QPalette::WindowText);
+    for(int i = 0; i < 12; i++){
+        // spoke i is (12 + m_step - i) % 12 steps behind the leading spoke
+        const int l_behind = (12 + m_step - i) % 12;
+        l_color.setAlphaF(1.0 - l_behind / 12.0 * 0.85);
+        l_painter.setPen(QPen(l_color, l_radius / 6.0, Qt::SolidLine, Qt::RoundCap));
+        l_painter.save();
+        l_painter.rotate(i * 30.0);
+        l_painter.drawLine(QPointF(0, -l_radius * 0.45), QPointF(0, -l_radius * 0.85));
+        l_painter.restore();
+    }
+}
+
+/// starts the rotation
+void M1MidPlane::AIChatSpinner::showEvent(QShowEvent* p_event){
+    m_timer->start();
+    QWidget::showEvent(p_event);
+}
+
+/// stops the rotation
+void M1MidPlane::AIChatSpinner::hideEvent(QHideEvent* p_event){
+    m_timer->stop();
+    QWidget::hideEvent(p_event);
+}
+
+/** --------------------------------------------------------------- AIChatWaitPopup -----------------------------------
+ * @brief Builds the pop-up: turning wheel and status text side by side, "Cancel" below
+ * @param p_parent parent widget (the pop-up is centered on its window)
+ */
+M1MidPlane::AIChatWaitPopup::AIChatWaitPopup(QWidget* p_parent) :
+    QDialog(p_parent, Qt::Tool | Qt::CustomizeWindowHint | Qt::WindowTitleHint){
+    setWindowTitle("AI Chat");
+    setModal(false);
+    QVBoxLayout* l_layout = new QVBoxLayout(this);
+    QHBoxLayout* l_top = new QHBoxLayout();
+    l_top->addWidget(new AIChatSpinner(this));
+    m_label = new QLabel(this);
+    m_label->setWordWrap(true);
+    m_label->setMinimumWidth(320);
+    l_top->addWidget(m_label, 1);
+    l_layout->addLayout(l_top);
+    QPushButton* l_cancel = new QPushButton("Cancel", this);
+    QHBoxLayout* l_buttons = new QHBoxLayout();
+    l_buttons->addStretch(1);
+    l_buttons->addWidget(l_cancel);
+    l_layout->addLayout(l_buttons);
+    connect(l_cancel, &QPushButton::clicked, this, &AIChatWaitPopup::cancelRequested);
+}
+
+/// shows the pop-up, centered on the window of its parent
+void M1MidPlane::AIChatWaitPopup::popUp(){
+    adjustSize();
+    if(QWidget* l_window = parentWidget() != nullptr ? parentWidget()->window() : nullptr)
+        move(l_window->frameGeometry().center() - rect().center());
+    show();
+    raise();
+}
+
+/// text of the pop-up (progress of the request)
+void M1MidPlane::AIChatWaitPopup::setStatus(const QString& p_status){
+    m_label->setText(p_status);
+}
+
 /** --------------------------------------------------------------- AIChatPanel ---------------------------------------
  * @brief Builds the three pages, connects to the Interp (request flow) and asks the API for the model list
  * @param p_interp the chat's Interp
@@ -179,6 +265,13 @@ M1MidPlane::AIChatPanel::AIChatPanel(AIChatInterp* p_interp, QWidget* p_parent) 
         emit busyChanged(p_busy);
     });
     connect(m_interp, &AIChatInterp::statusChanged, m_status, &QLabel::setText);
+    m_wait_popup = new AIChatWaitPopup(this);
+    connect(m_interp, &AIChatInterp::statusChanged, m_wait_popup, &AIChatWaitPopup::setStatus);
+    connect(m_interp, &AIChatInterp::waitingChanged, this, [this](bool p_waiting){
+        if(p_waiting) m_wait_popup->popUp();
+        else m_wait_popup->hide();
+    });
+    connect(m_wait_popup, &AIChatWaitPopup::cancelRequested, this, [this](){if(m_interp != nullptr) m_interp->cancel();});
     connect(m_interp, &AIChatInterp::usageChanged, this, [this](){m_usage->setText(usageText());});
     connect(m_interp, &AIChatInterp::cycleImported, this, &AIChatPanel::cycleImported);
     connect(m_interp, &AIChatInterp::tokensCounted, this, &AIChatPanel::tokensCounted);

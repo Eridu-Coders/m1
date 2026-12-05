@@ -201,6 +201,7 @@ namespace M1Env{
     static const char* FORWARD_ICON_PATH = "../m1_src/Icons/forward.svg";                       ///<
 
     // AI chats -- TODO: placeholders (existing icons) until the AI chat icons are provided
+    static const char* FILE_ICON_PATH = "../m1_src/Icons/File.svg";                             ///< file pointers (FSFIL)
     static const char* AICHAT_ICON_PATH = "../m1_src/Icons/aichat.svg";                         ///< AI Chats root type (AICHT)
     static const char* AICHAT_CONTEXT_ICON_PATH = "../m1_src/Icons/folder_context.svg";         ///< AI chat context folder (AICFL)
     static const char* AICHAT_EXAMPLE_ICON_PATH = "../m1_src/Icons/cycle_example.svg";          ///< example cycles (CYCEX)

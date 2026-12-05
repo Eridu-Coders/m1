@@ -210,6 +210,8 @@ public:
 
     /// context menu actions specific to this Interp (added after the generic ones, before those of registerContextActions())
     virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree){}
+    /// double click on a tree row of this Interp: true if handled here (the row then does not navigate to the vertex)
+    virtual bool doubleClicked(){return false;}
     /// true: this Interp must survive clearCache() and garbageCollect() (e.g. while it awaits a network answer)
     virtual bool keepInCache(){return false;}
     virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);

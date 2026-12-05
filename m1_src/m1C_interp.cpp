@@ -19,6 +19,7 @@
 #include <QTextStream>
 #include "m1B_archive.h"
 #include "m1C_interp_aichat.h"
+#include "m1C_interp_files.h"
 #include "m1C_tei_interface.h"
 #include "m1C_tei_actions.h"
 
@@ -59,6 +60,7 @@ void M1MidPlane::Interp::init(){
     TEIInterface::init();
     TEIActions::init();
     AIChatInterp::init();
+    FileInterp::init();
 }
 
 /**
@@ -124,9 +126,6 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
     M1_FUNC_ENTRY(g_cat_interp_base, QString("Getting appropriate Interp for: %1").arg(p_myself->dbgShort()))
 
     std::shared_ptr<M1MidPlane::Interp> l_ret = nullptr;
-    // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
-    // qCDebug(g_cat_interp_base).noquote() << M1MidPlane::Interp::dbgMapContents();
-    // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
 
     int l_use_count_ret = 0;
     int l_use_count_map = 0;
@@ -135,21 +134,14 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
         l_use_count_map = l_it->second.use_count();
         l_ret = l_it->second;
         l_use_count_ret = l_ret.use_count();
-        // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
-        // qCDebug(g_cat_interp_base) << "after cache lookup : Exists";
     }
     else{
-        // qCDebug(g_cat_interp_base) << "after cache lookup : Not found -> creating it";
-        // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
         Interp* l_interp_raw = nullptr;
         while(l_interp_raw == nullptr){
-            // qCDebug(g_cat_interp_base) << QString("A l_interp_raw: %1").arg(l_interp_raw == nullptr ? "null" : "instanciated");
-
-            //if((l_interp_raw = AutoInterp::getOneIfMatch(p_myself)) != nullptr) break;
-            // else if((l_interp_raw = FieldInterp::getOneIfMatch(p_myself)) != nullptr) break; DustbinInterp
             if((l_interp_raw = FieldInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = AIChatInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = AIChatContextFolderInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = ChatLogInterp::getOneIfMatch(p_myself)) != nullptr) break;   // before TextInterp
             else if((l_interp_raw = TextInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = WorkInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = RoleInterp::getOneIfMatch(p_myself)) != nullptr) break;
@@ -157,6 +149,7 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             else if((l_interp_raw = PersonInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = LexiconEntryInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = LexiconFolderInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = FileInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = ContactIdInterp::getOneIfMatch(p_myself)) != nullptr) break; // before UrlInterp (URL contact IDs are also URLNK)
             else if((l_interp_raw = UrlInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = OccurInterp::getOneIfMatch(p_myself)) != nullptr) break;
@@ -185,24 +178,10 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             else l_interp_raw = new Interp(p_myself);
 
         }
-        // qCDebug(g_cat_interp_base) << QString("B l_interp_raw: %1").arg(l_interp_raw == nullptr ? "null" : "instanciated");
-        // qCDebug(g_cat_interp_base) << QString("B l_interp_raw class name: %1").arg(l_interp_raw->className());
-        // qCDebug(g_cat_interp_base) << QString("l_interp_raw: %1").arg(l_interp_raw->dbgOneLiner());
-
-        // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
         l_ret = std::shared_ptr<M1MidPlane::Interp>(l_interp_raw);
         l_use_count_ret = l_ret.use_count();
-        // qCDebug(g_cat_interp_base) << QString("l_ret one-liner: %1").arg(l_ret->dbgOneLiner());
-        // qCDebug(g_cat_interp_base) << "C";
-        // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
         cm_interp_map[p_myself->item_id()] = l_ret;
-        // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
-        // qCDebug(g_cat_interp_base) << "D";
     }
-    // qCDebug(g_cat_interp_base) << QString("l_ret %1").arg(l_ret.use_count());
-    // qCDebug(g_cat_interp_base) << QString("Returning: %1").arg(l_ret->dbgOneLiner());
-
-    // qCDebug(g_cat_interp_base).noquote() << M1MidPlane::Interp::dbgMapContents();
 
     qCDebug(g_cat_interp_base()).noquote() << "Found:" << (l_it == cm_interp_map.end() ? "false" : "true") <<
         QString("Use Count: %1/%2").arg(l_use_count_map).arg(l_use_count_ret) << l_ret->dbgOneLiner();
@@ -211,7 +190,6 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
     return l_ret;
 }
 M1MidPlane::Interp::~Interp(){
-    // qCDebug(g_cat_interp_base).noquote() << "Interp deletion" << this->dbgOneLiner();
     qCDebug(g_cat_interp_base).noquote() << "Interp deletion:" << m_dbgOneLinerCache;
 }
 

@@ -181,6 +181,8 @@ extern M1Env::SpecialItemID AICHAT_COST_SIID;
 extern M1Env::SpecialItemID AICHAT_RAW_RESPONSE_SIID;
 // [AICLX] AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
 extern M1Env::SpecialItemID AICHAT_LEXICON_ELEMENTS_SIID;
+// [FSPTH] File pointer (FSFIL): absolute path of the file in the file system
+extern M1Env::SpecialItemID FILE_PATH_SIID;
 
 // [ROOT_] Special Vertex ID of "Global graph root"
 extern M1Env::SpecialItemID ROOT_SIID;
@@ -330,6 +332,10 @@ extern M1Env::SpecialItemID AICHAT_SIID;
 extern M1Env::SpecialItemID AICHAT_CONTEXT_FLDR_SIID;
 // [CYCEX] Special Vertex ID of "Example Cycles (type)"
 extern M1Env::SpecialItemID AICHAT_EXAMPLE_CYCLE_SIID;
+// [AICHL] Special Vertex ID of "AI Chat Log (type)"
+extern M1Env::SpecialItemID AICHAT_LOG_SIID;
+// [FSFIL] Special Vertex ID of "File (type)"
+extern M1Env::SpecialItemID FILE_SIID;
 // [ABBR_] Special Vertex ID of "Abbreviation"
 extern M1Env::SpecialItemID ABBR__SIID;
 // [ANMCY] Special Vertex ID of "Animacy"
@@ -549,13 +555,14 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 1;
+    const unsigned int GRAPH_LATEST_VERSION = 2;
 
     class GraphInit{
         public:
             static void set_pseudo_constants();
             static void dbg_dump_pseudo_constants();
             static void init_base();
+            static void v_01_to_02();
             static void upgrade_step(unsigned int p_from_version);
             static int refresh_icon_paths();
             static void data_migration_step(unsigned int p_to_version);

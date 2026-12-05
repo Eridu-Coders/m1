@@ -33,6 +33,17 @@
 #include "m1B_archive.h"
 
 /**
+ * @brief Plain text of a rendered HTML fragment, for the tree labels: tags removed, entities of the text escaped by the
+ * TEI Interps (see TEI_Container::baseText()) decoded, white space collapsed
+ * @param p_html the HTML fragment
+ * @return the plain text
+ */
+static QString plainOfHtml(QString p_html){
+    return p_html.replace(g_re_html_tags, "").replace(g_re_space, " ")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+}
+
+/**
  * @file m1C_interp_tei.cpp
  * @brief TEI-related subclasses of Interp: works, texts, TEI_Container and its descendants, lexicon folders and entries
  */
@@ -219,7 +230,7 @@ QString M1MidPlane::TEI_Container::baseText(){
         if(m_heading != nullptr)
             return QString("<p style=\"text-align: center;\">%1</p>").arg(m_heading->baseText());
         else
-            return m_myself->text();
+            return QString(m_myself->text()).toHtmlEscaped();   // text of the source: "<", "&", ... are not markup
     }
 
     // chunks are joined using their own PCTLF (leading space) and PCTRT (trailing punctuation,
@@ -237,9 +248,9 @@ QString M1MidPlane::TEI_Container::baseText(){
 
         // first child: never a leading space (the importer does not set one) but possibly opening bracket(s)
         // glued to it in the source, e.g. "(<name>X</name>) ..." --> PCTLF = "("
-        l_ret += l_first ? l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID).trimmed() : l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID);
+        l_ret += (l_first ? l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID).trimmed() : l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID)).toHtmlEscaped();
         l_ret += l_base_text;
-        l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID);
+        l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID).toHtmlEscaped();
         l_first = false;
     }
 
@@ -267,7 +278,7 @@ M1MidPlane::TEI_DivInterp::TEI_DivInterp(M1Store::Item_lv2* p_myself) : M1MidPla
 QString M1MidPlane::TEI_DivInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<div> %1: %2")
         .arg(m_myself->text())
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::get_heading().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::get_heading()), 50));
 }
 QString M1MidPlane::TEI_DivInterp::baseText(){
     // a <div> with only a heading (e.g. just created from the tree display): TEI_Container::baseText() would
@@ -305,7 +316,7 @@ M1MidPlane::TEI_ParagraphInterp::TEI_ParagraphInterp(M1Store::Item_lv2* p_myself
 QString M1MidPlane::TEI_ParagraphInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("%1: %2")
         .arg(m_myself->text())
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::baseText()), 50));
 }
 QString M1MidPlane::TEI_ParagraphInterp::baseText(){
     return "<p>" + TEI_Container::baseText() + "</p>\n";
@@ -336,7 +347,7 @@ M1MidPlane::TEI_ChunkInterp::TEI_ChunkInterp(M1Store::Item_lv2* p_myself) : M1Mi
 }
 
 QString M1MidPlane::TEI_ChunkInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
-    QString l_base_text = M1Store::StorageStatic::maxLengthChop(baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50);
+    QString l_base_text = M1Store::StorageStatic::maxLengthChop(plainOfHtml(baseText()), 50);
     QString l_ret;
 
     if(m_chunk_tag == "name") l_ret = QString("<name> %1").arg(l_base_text);
@@ -389,7 +400,7 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
         const char* l_bg = (m_chunk_tag == "name" || m_chunk_tag == "author") ? "#a3195b" : m_chunk_tag == "term" ? "#4b1f7a" : "#335";
         return QString("<span style=\"color: white; background-color: %1;\">%2</span>").arg(l_bg).arg(l_inner);
     }
-    if(m_chunk_tag == "Characters") return m_myself->text();
+    if(m_chunk_tag == "Characters") return QString(m_myself->text()).toHtmlEscaped();
     // <name>/<term>/<title> are containers: their text is in their sub-chunks (their own label is
     // "[tag] joined text"). TEI_Container::baseText() falls back on the label when there are no
     // sub-chunks, which keeps texts imported before they became containers displaying correctly
@@ -429,9 +440,9 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
             if(l_cur_chunk->myself()->getField(M1Store::TEI_TAG_NAME_SIID) == "bibl")
                 l_base_text = QString("<div style=\"padding-left: 2em; margin-top: 0;\">%1</div>").arg(l_base_text);
 
-            if(!l_first) l_ret += l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID);
+            if(!l_first) l_ret += l_cur_chunk->myself()->getField(M1Env::PCTLF_SIID).toHtmlEscaped();
             l_ret += l_base_text;
-            l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID);
+            l_ret += l_cur_chunk->myself()->getField(M1Env::PCTRT_SIID).toHtmlEscaped();
             l_first = false;
         }
         return QString("<div style=\"margin-bottom: 1em;\">\n%1</div>\n").arg(l_ret);
@@ -441,7 +452,7 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
     // (TEI_Container::baseText() returns the label of a child-less chunk)
     if(m_chunk_tag == "ref"){
         QString l_target = m_myself->getField(M1Env::TEI_TARGET_ATTR_SIID);
-        return l_target.length() > 0 ? QString("<a href=\"%1\">%2</a>").arg(l_target.toHtmlEscaped()).arg(m_myself->text()) : m_myself->text();
+        return l_target.length() > 0 ? QString("<a href=\"%1\">%2</a>").arg(l_target.toHtmlEscaped()).arg(QString(m_myself->text()).toHtmlEscaped()) : QString(m_myself->text()).toHtmlEscaped();
     }
     // <foreign>, <span>, <formula>, <code>: as <hi> if they have a @rend, otherwise their own default rendering
     if(m_chunk_tag == "foreign" || m_chunk_tag == "span" || m_chunk_tag == "formula" || m_chunk_tag == "code"){
@@ -494,7 +505,7 @@ M1MidPlane::TEI_TableInterp::TEI_TableInterp(M1Store::Item_lv2* p_myself) : M1Mi
 QString M1MidPlane::TEI_TableInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("%1: %2")
         .arg(m_myself->text())
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::get_heading().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::get_heading()), 50));
 }
 QString M1MidPlane::TEI_TableInterp::baseText(){
     return "<table style=\"border-collapse: collapse;\">\n" + TEI_Container::baseText() + "</table>\n";
@@ -523,7 +534,7 @@ M1MidPlane::TEI_RowInterp::TEI_RowInterp(M1Store::Item_lv2* p_myself) : M1MidPla
 QString M1MidPlane::TEI_RowInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("%1: %2")
         .arg(m_myself->text())
-        .arg(M1Store::StorageStatic::maxLengthChop(this->baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(this->baseText()), 50));
 }
 QString M1MidPlane::TEI_RowInterp::getHtmlVirtual(){
     qCDebug(g_cat_tmp_spotlight).noquote() << "TEI_RowInterp getHtmlVirtual()" << this->baseText();
@@ -554,7 +565,7 @@ M1MidPlane::TEI_CellInterp::TEI_CellInterp(M1Store::Item_lv2* p_myself) : M1MidP
 QString M1MidPlane::TEI_CellInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("%1: %2")
         .arg(m_myself->text())
-        .arg(M1Store::StorageStatic::maxLengthChop(baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(baseText()), 50));
 }
 QString M1MidPlane::TEI_CellInterp::getHtmlVirtual(){
     return QString("<table><tr>%1</tr></table>").arg(this->baseText());
@@ -582,7 +593,7 @@ M1MidPlane::TEI_FigureInterp* M1MidPlane::TEI_FigureInterp::getOneIfMatch(M1Stor
 M1MidPlane::TEI_FigureInterp::TEI_FigureInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
 QString M1MidPlane::TEI_FigureInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<figure> %1")
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::get_heading().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::get_heading()), 50));
 }
 QString M1MidPlane::TEI_FigureInterp::getHtmlVirtual(){return this->baseText();}
 QString M1MidPlane::TEI_FigureInterp::baseText(){
@@ -610,7 +621,7 @@ M1MidPlane::TEI_QuoteInterp* M1MidPlane::TEI_QuoteInterp::getOneIfMatch(M1Store:
 M1MidPlane::TEI_QuoteInterp::TEI_QuoteInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
 QString M1MidPlane::TEI_QuoteInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<quote> %1")
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::baseText()), 50));
 }
 QString M1MidPlane::TEI_QuoteInterp::getHtmlVirtual(){
     return this->baseText();
@@ -637,7 +648,7 @@ M1MidPlane::TEI_EgInterp* M1MidPlane::TEI_EgInterp::getOneIfMatch(M1Store::Item_
 M1MidPlane::TEI_EgInterp::TEI_EgInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
 QString M1MidPlane::TEI_EgInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<eg> %1")
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::baseText()), 50));
 }
 QString M1MidPlane::TEI_EgInterp::getHtmlVirtual(){
     return this->baseText();
@@ -667,7 +678,7 @@ M1MidPlane::TEI_ListInterp::TEI_ListInterp(M1Store::Item_lv2* p_myself) : M1MidP
 QString M1MidPlane::TEI_ListInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<list type=%1> %2")
         .arg(m_myself->getField(M1Env::TEI_LIST_TYPE_SIID))
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::baseText()), 50));
 }
 QString M1MidPlane::TEI_ListInterp::getHtmlVirtual(){
     return this->baseText();
@@ -695,7 +706,7 @@ M1MidPlane::TEI_ItemInterp* M1MidPlane::TEI_ItemInterp::getOneIfMatch(M1Store::I
 M1MidPlane::TEI_ItemInterp::TEI_ItemInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
 QString M1MidPlane::TEI_ItemInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
     return QString("<item> %1")
-        .arg(M1Store::StorageStatic::maxLengthChop(TEI_Container::baseText().replace(g_re_html_tags, "").replace(g_re_space, " "), 50));
+        .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::baseText()), 50));
 }
 QString M1MidPlane::TEI_ItemInterp::getHtmlVirtual(){
     return this->baseText();

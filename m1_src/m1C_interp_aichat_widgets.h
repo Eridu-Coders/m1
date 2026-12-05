@@ -18,6 +18,7 @@ class QComboBox;
 class QPushButton;
 class QWebEngineView;
 class QUrl;
+class QTimer;
 
 namespace M1Store{ class Item_lv2; }
 
@@ -60,6 +61,43 @@ private:
     bool m_filling = false;                 ///< list being filled: its change signals are ignored
     QListWidget* m_list;
     QLabel* m_note;
+};
+
+/**
+ * @brief Turning wheel (indeterminate wait indicator): 12 spokes of decreasing opacity rotating while the widget is visible
+ */
+class AIChatSpinner : public QWidget{
+public:
+    explicit AIChatSpinner(QWidget* p_parent = nullptr);
+    QSize sizeHint() const override {return QSize(40, 40);}
+protected:
+    void paintEvent(QPaintEvent* p_event) override;
+    void showEvent(QShowEvent* p_event) override;
+    void hideEvent(QHideEvent* p_event) override;
+private:
+    QTimer* m_timer;
+    int m_step = 0;     ///< leading spoke (0-11)
+};
+
+/**
+ * @brief Non-modal pop-up shown while an answer is awaited from the API (see AIChatInterp::waitingChanged()): turning wheel,
+ * progress of the request (AIChatInterp::statusChanged(): characters / tokens received so far) and a "Cancel" button
+ *
+ * Has no close button and ignores Escape: it disappears when the answer is complete, has failed or was cancelled.
+ */
+class AIChatWaitPopup : public QDialog{
+    Q_OBJECT
+public:
+    explicit AIChatWaitPopup(QWidget* p_parent = nullptr);
+    void popUp();
+    void setStatus(const QString& p_status);
+    /// Escape does not close the pop-up
+    void reject() override {}
+signals:
+    /// "Cancel" clicked
+    void cancelRequested();
+private:
+    QLabel* m_label;
 };
 
 /**
@@ -130,6 +168,7 @@ private:
     QPushButton* m_refresh_ctx;
     QPushButton* m_close;
     QPushButton* m_count;
+    AIChatWaitPopup* m_wait_popup;
     // closed
     QLabel* m_closed_label;
     QWebEngineView* m_closed_view;

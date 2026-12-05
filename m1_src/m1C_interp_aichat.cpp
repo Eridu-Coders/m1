@@ -60,6 +60,9 @@ const QString& M1MidPlane::AIChatInterp::defaultInstructions(){
         "<name> or <term> at all. For words and phrases in other languages, use <foreign xml:lang=\"...\"> instead; "
         "for emphasis, <hi rend=\"...\">.\n"
         "\n"
+        "Emphasis: never use Markdown (**bold**, *italic*, __underline__) for emphasis or anything else; it is not "
+        "rendered and the answer is rejected. Use <hi rend=\"bold\">...</hi>, <hi rend=\"italic\">...</hi>, etc. instead.\n"
+        "\n"
         "Well-formed XML: close every element with the end tag of the same name, in the reverse order of opening "
         "(<p>...<hi>...</hi>...</p>).");
     return ls_instructions;
@@ -140,7 +143,7 @@ bool M1MidPlane::AIChatInterp::isChat(const Item_lv2* p_item){
  *
  * The chat (types AICHT + AICPL) is owned by p_parent (unless p_parent is the AICHT type vertex itself, which already
  * lists it through ITO). It owns, below its auto edge, an empty "Context" folder (AICFL) and, at its bottom, an empty
- * "Chat log" text (TEXT_, text --BLNGS--> chat). Fields: model (default model of the settings, else DEFAULT_MODEL),
+ * chat log text (TEXT_ + AICHL, text --BLNGS--> chat) labelled "<title> — Chat Log". Fields: model (default model of the settings, else DEFAULT_MODEL),
  * thinking level (DEFAULT_THINKING_LEVEL), system instructions (defaultInstructions()) and, if any, the first example
  * cycle (see exampleCycles()). Call it inside a Transaction.
  * @param p_parent the vertex the chat is created under
@@ -155,8 +158,9 @@ M1Store::Item_lv2* M1MidPlane::AIChatInterp::createChat(Item_lv2* p_parent, cons
         p_parent->linkTo(l_chat, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
 
     // chat log: text --BLNGS--> chat, at the bottom of the chat (same placement as a text in its work)
-    Item_lv2* l_log = Item_lv2::getNew(M1Env::FULL_VERTEX, "Chat log");
+    Item_lv2* l_log = Item_lv2::getNew(M1Env::FULL_VERTEX, p_title + QString::fromUtf8(" — Chat Log"));
     l_log->setType(M1Env::TEXT_SIID);
+    l_log->setType(M1Env::AICHAT_LOG_SIID);
     l_log->linkTo(l_chat, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
 
     // context folder: descending edge below the auto edge of the chat
@@ -347,7 +351,7 @@ const QMap<QString, QStringList>& M1MidPlane::AIChatInterp::answerWhitelist(){
 /**
  * @brief Checks an answer fragment before import: well-formed XML, a single top-level <div type="answer">, only
  * whitelisted elements and attributes (see answerWhitelist()), plain text only in the bibliographic leaf elements,
- * no text directly in structural elements, no reserved <div> types inside the answer
+ * no text directly in structural elements, no reserved <div> types inside the answer, no Markdown bold (**...**, outside <eg>)
  *
  * Keys: @xml:id is never allowed (no key may be created); @ref only on <name> and <term>, holding one of p_keys (the
  * keys of the lexicon of the context, see contextLexicon()), with or without a leading '#'.
@@ -362,6 +366,11 @@ bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, 
     static const QStringList l_leaf_tags = {"publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"};
     static const QStringList l_structural_tags = {"div", "list", "table", "row"};
     static const QStringList l_reserved_div_types = {"answer", "question", "cycle", "lexicon", "bibliography", "context"};
+    // Markdown bold (**...**), looked for in the text with the tags removed (it may enclose elements) and the
+    // preformatted <eg> blocks removed (code may hold **)
+    static const QRegularExpression l_re_eg("<eg[\\s>].*?</eg\\s*>", QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression l_re_tag("<[^>]*>");
+    static const QRegularExpression l_re_md_bold("\\*\\*[^*\\s][^*]*\\*\\*");
     const QMap<QString, QStringList>& l_whitelist = answerWhitelist();
 
     const int l_errors_before = p_errors.size();
@@ -418,6 +427,12 @@ bool M1MidPlane::AIChatInterp::checkAnswerFragment(const QString& p_answer_xml, 
             p_errors.append(QString("%1: text directly inside <%2> (put it in a <p>, <item> or <cell>): \"%3\"")
                                 .arg(l_line, l_stack.last(), l_reader.text().toString().trimmed().left(40)));
     }
+    QString l_plain = p_answer_xml;
+    l_plain.remove(l_re_eg).remove(l_re_tag);
+    QRegularExpressionMatchIterator l_md_it = l_re_md_bold.globalMatch(l_plain);
+    while(l_md_it.hasNext())
+        p_errors.append(QString("Markdown emphasis \"%1\": use <hi rend=\"bold\">...</hi>, never **...**")
+                            .arg(l_md_it.next().captured(0).left(60)));
     if(l_reader.hasError())
         p_errors.append(QString("XML error line %1: %2").arg(l_reader.lineNumber()).arg(l_reader.errorString()));
     else if(l_top_elements == 0)
@@ -981,6 +996,7 @@ void M1MidPlane::AIChatInterp::send(const QList<QPair<QString, QString>>& p_turn
     // busy first: generate() may fail at once (no API key, ...), failed() then ends the busy state
     setBusy(true);
     emit statusChanged(m_repair_sent ? "Invalid answer: repair request sent, waiting..." : "Request sent, waiting...");
+    emit waitingChanged(true);
     backend()->generate(model(), m_myself->getField(M1Env::AICHAT_THINKING_SIID),
                         systemPrompt(), p_turns);
 }
@@ -1010,6 +1026,7 @@ bool M1MidPlane::AIChatInterp::tryImport(const QString& p_answer, QStringList& p
  * @param p_usage its usage
  */
 void M1MidPlane::AIChatInterp::onFinished(const QString& p_text, const M1Store::GeminiBackend::Usage& p_usage){
+    emit waitingChanged(false);
     m_last_usage = p_usage;
     {
         M1Store::Transaction l_archive_tx(QString("AI chat usage: %1").arg(m_myself->text()));
@@ -1052,6 +1069,7 @@ void M1MidPlane::AIChatInterp::onFinished(const QString& p_text, const M1Store::
  * @param p_error the reason ("cancelled" if cancelled)
  */
 void M1MidPlane::AIChatInterp::onFailed(const QString& p_error){
+    emit waitingChanged(false);
     setBusy(false);
     emit statusChanged(QString("Request failed: %1").arg(p_error));
     if(p_error != "cancelled") QMessageBox::warning(dialogParent(), "AI Chat", QString("The request failed:\n%1").arg(p_error));
@@ -1315,6 +1333,22 @@ void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_ite
 QString M1MidPlane::AIChatContextFolderInterp::entryTei(const Item_lv2* p_entry, const int p_n){
     return TEIExport::lexiconEntry(p_entry, p_n);
 }
+
+/** --------------------------------------------------------------- ChatLogInterp -------------------------------------
+ * @brief A ChatLogInterp if the item is a full vertex typed AICHL
+ * @param p_myself the item
+ * @return the new Interp, or nullptr
+ */
+M1MidPlane::ChatLogInterp* M1MidPlane::ChatLogInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::AICHAT_LOG_SIID)) return new ChatLogInterp(p_myself);
+    return nullptr;
+}
+
+/**
+ * @brief Constructor
+ * @param p_myself the chat log
+ */
+M1MidPlane::ChatLogInterp::ChatLogInterp(M1Store::Item_lv2* p_myself) : TextInterp(p_myself){}
 
 /** --------------------------------------------------------------- ExampleCycleInterp --------------------------------
  * @brief An ExampleCycleInterp if the item is a cycle typed CYCEX

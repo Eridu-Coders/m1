@@ -181,6 +181,8 @@ M1Env::SpecialItemID M1Env::AICHAT_COST_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::AICHAT_RAW_RESPONSE_SIID = G_NONEX_SI_ID;
 // [AICLX] AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
 M1Env::SpecialItemID M1Env::AICHAT_LEXICON_ELEMENTS_SIID = G_NONEX_SI_ID;
+// [FSPTH] File pointer (FSFIL): absolute path of the file in the file system
+M1Env::SpecialItemID M1Env::FILE_PATH_SIID = G_NONEX_SI_ID;
 
 M1Env::SpecialItemID M1Env::ROOT_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::HOME_SIID = G_NONEX_SI_ID;
@@ -256,6 +258,8 @@ M1Env::SpecialItemID M1Env::TEXT_WFW_FORM_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::AICHAT_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::AICHAT_CONTEXT_FLDR_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::AICHAT_EXAMPLE_CYCLE_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::AICHAT_LOG_SIID = G_NONEX_SI_ID;
+M1Env::SpecialItemID M1Env::FILE_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ABBR__SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ANMCY_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ASPCT_SIID = G_NONEX_SI_ID;
@@ -456,6 +460,7 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::AICHAT_COST_SIID = M1Store::StorageStatic::getSpecialID("AICCO");
     M1Env::AICHAT_RAW_RESPONSE_SIID = M1Store::StorageStatic::getSpecialID("AICRR");
     M1Env::AICHAT_LEXICON_ELEMENTS_SIID = M1Store::StorageStatic::getSpecialID("AICLX");
+    M1Env::FILE_PATH_SIID = M1Store::StorageStatic::getSpecialID("FSPTH");
     M1Env::ROOT_SIID = M1Store::StorageStatic::getSpecialID("ROOT_");
     M1Env::HOME_SIID = M1Store::StorageStatic::getSpecialID("HOME_");
     M1Env::TYPE_NODE_SIID = M1Store::StorageStatic::getSpecialID("TYPE_");
@@ -530,6 +535,8 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::AICHAT_SIID = M1Store::StorageStatic::getSpecialID("AICHT");
     M1Env::AICHAT_CONTEXT_FLDR_SIID = M1Store::StorageStatic::getSpecialID("AICFL");
     M1Env::AICHAT_EXAMPLE_CYCLE_SIID = M1Store::StorageStatic::getSpecialID("CYCEX");
+    M1Env::AICHAT_LOG_SIID = M1Store::StorageStatic::getSpecialID("AICHL");
+    M1Env::FILE_SIID = M1Store::StorageStatic::getSpecialID("FSFIL");
     M1Env::ABBR__SIID = M1Store::StorageStatic::getSpecialID("ABBR_");
     M1Env::ANMCY_SIID = M1Store::StorageStatic::getSpecialID("ANMCY");
     M1Env::ASPCT_SIID = M1Store::StorageStatic::getSpecialID("ASPCT");
@@ -756,6 +763,7 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_COST_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICCO"), 4, 16, QChar('0')).arg("AICCO");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_RAW_RESPONSE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICRR"), 4, 16, QChar('0')).arg("AICRR");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_LEXICON_ELEMENTS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICLX"), 4, 16, QChar('0')).arg("AICLX");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::FILE_PATH_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("FSPTH"), 4, 16, QChar('0')).arg("FSPTH");
 }
 
 void M1Env::GraphInit::init_base(){
@@ -2113,6 +2121,22 @@ void M1Env::GraphInit::init_base(){
         M1Env::AICHAT_EXAMPLE_ICON_PATH);
     l_cycex->setType("TYPE_");
     l_cycex->linkTo(l_aicht, "BLNGS", nullptr, true);
+
+    // creation of "AI Chat Log (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[AICHL]-AI Chat Log (type)> item");
+    M1Store::Item_lv2* l_aichl = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "AI Chat Log (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE,
+        // mnemonic
+        "AICHL",
+        // icon path
+        M1Env::TEXT_ICON_PATH);
+    l_aichl->setType("TYPE_");
+    l_aichl->linkTo(l_aicht, "BLNGS", nullptr, true);
 
     // creation of "Abbreviation"
     qCDebug(g_cat_silence) << QString("Creating <[ABBR_]-Abbreviation> item");
@@ -7754,10 +7778,35 @@ void M1Env::GraphInit::init_base(){
 }
 
 /**
+ * @brief graph upgrade from version 1 to version 2
+ */
+void M1Env::GraphInit::v_01_to_02(){
+    // File pointer (FSFIL): absolute path of the file in the file system
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "FSPTH", nullptr, "File path");
+
+    // creation of "File (type)"
+    qCDebug(g_cat_silence) << QString("Creating <[FSFIL]-File (type)> item");
+    M1Store::Item_lv2* l_fsfil = M1Store::Item_lv2::getNew(
+        // vertex flags
+        M1Env::FULL_VERTEX | M1Env::IS_SPECIAL,
+        // label
+        "File (type)",
+        // Special Item flag
+        M1Env::SI_IS_TYPE | M1Env::SI_REQUIRES_EDGE,
+        // mnemonic
+        "FSFIL",
+        // icon path
+        M1Env::FILE_ICON_PATH);
+    l_fsfil->setType("TYPE_");
+    l_fsfil->linkTo(M1Store::Item_lv2::getExisting("HOME_"), "BLNGS", nullptr, true);
+}
+
+/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
+        case 1: v_01_to_02(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7866,6 +7915,7 @@ int M1Env::GraphInit::refresh_icon_paths(){
     if(M1Store::StorageStatic::setIconPath("AICCO", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICRR", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICLX", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FSPTH", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ROOT_", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("HOME_", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("TYPE_", M1Env::TYPE_NODE_ICON_PATH)) l_changed++;
@@ -7940,6 +7990,8 @@ int M1Env::GraphInit::refresh_icon_paths(){
     if(M1Store::StorageStatic::setIconPath("AICHT", M1Env::AICHAT_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICFL", M1Env::AICHAT_CONTEXT_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("CYCEX", M1Env::AICHAT_EXAMPLE_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("AICHL", M1Env::TEXT_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("FSFIL", M1Env::FILE_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ABBR_", M1Env::FOLDER_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ABYES", M1Env::FOLDER_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ANMCY", M1Env::FOLDER_ICON_PATH)) l_changed++;

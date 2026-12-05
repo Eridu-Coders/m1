@@ -122,6 +122,8 @@ signals:
     void busyChanged(bool p_busy);
     /// progress of the request in progress (status line)
     void statusChanged(const QString& p_status);
+    /// a request has been sent to the API (true) / its answer is complete or it failed (false): wait pop-up
+    void waitingChanged(bool p_waiting);
     /// the usage totals have changed
     void usageChanged();
     /// a new cycle has been imported into the chat log
@@ -200,6 +202,19 @@ public:
     virtual QString className() {return "ExampleCycleInterp";}
     virtual QIcon* vertexIcon(const M1Store::Item_lv2* p_edge=nullptr);
     virtual QString getHtmlVirtual();
+};
+
+/**
+ * @brief Interp of the chat logs (texts typed AICHL in addition to TEXT_, see AIChatInterp::createChat()): an ordinary
+ * text (all of TextInterp's functionality), distinguished by its class only
+ */
+class ChatLogInterp : public TextInterp{
+    Q_OBJECT
+public:
+    static ChatLogInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
+
+    ChatLogInterp(M1Store::Item_lv2* p_myself);
+    virtual QString className() {return "ChatLogInterp";}
 };
 
 } // namespace M1MidPlane

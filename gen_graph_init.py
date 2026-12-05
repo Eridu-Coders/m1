@@ -508,6 +508,8 @@ g_special_vertices = [
     [1, 'AICCO', 'AI chat cost',              ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_COST_SIID', None,           'AI chat: total estimated cost (USD)'],
     [1, 'AICRR', 'AI chat raw response',      ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_RAW_RESPONSE_SIID', None,   'AI chat: raw text of the last response'],
     [1, 'AICLX', 'AI chat lexicon elements',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'AICHAT_LEXICON_ELEMENTS_SIID', None, 'AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported'],
+    # file pointers (FSFIL vertices): absolute path of the file
+    [2, 'FSPTH', 'File path',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'FILE_PATH_SIID', None,             'File pointer (FSFIL): absolute path of the file in the file system'],
 ]
 
 g_vertices = [
@@ -617,6 +619,10 @@ g_vertices = [
                                                                                                                       'SI_IS_SELECTABLE'],                'AICHAT_CONTEXT_ICON_PATH', 'AICHAT_CONTEXT_FLDR_SIID'],
     [1, 'Example Cycles (type)',        ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'AICHT')], 'CYCEX', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE',
                                                                                                                       'SI_IS_ICON_TYPE'],                 'AICHAT_EXAMPLE_ICON_PATH', 'AICHAT_EXAMPLE_CYCLE_SIID'],
+    # chat logs: TEXT_ + AICHL (ChatLogInterp, an ordinary text otherwise)
+    [1, 'AI Chat Log (type)',           ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'AICHT')], 'AICHL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'TEXT_ICON_PATH',         'AICHAT_LOG_SIID'],
+    # file pointers: label = file name, path in the FSPTH field (FileInterp)
+    [2, 'File (type)',                  ['FULL_VERTEX',  'IS_SPECIAL'],  ['TYPE_'],  [('BLNGS',  'HOME_')], 'FSFIL', ['SI_IS_TYPE', 'SI_REQUIRES_EDGE'],  'FILE_ICON_PATH',         'FILE_SIID'],
 ]
 
 # hand-written data migrations: graph version --> C++ statement run when the graph is upgraded to that version

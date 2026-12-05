@@ -79,6 +79,8 @@ set(PROJECT_SOURCES
         m1C_interp_aichat.cpp
         m1C_interp_aichat_widgets.h
         m1C_interp_aichat_widgets.cpp
+        m1C_interp_files.h
+        m1C_interp_files.cpp
         m1C_tei_actions.h
         m1C_interp_tei_actions.cpp
 )
