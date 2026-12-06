@@ -59,6 +59,7 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::create_list(const QString& p_list_t
         );
     l_new_list->setType(M1Env::TEXT_LIST_SIID);
     if(p_list_type.length() > 0) l_new_list->setFieldEdge(QString("%1").arg(p_list_type), M1Env::TEI_LIST_TYPE_SIID);
+    if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception(QString("%1 outside any <div> (directly in <text>, <body>, <front> or <back>)").arg("<list>"), 1046);
     cm_tei_elements_stack.top().item()->linkTo(l_new_list, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_list;
@@ -79,6 +80,7 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::create_item(){
 }
 
 M1Store::Item_lv2* M1MidPlane::TEIInterface::create_figure(const QString& p_picture_path){
+    if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception("<figure> outside any <div> (directly in <text>, <body>, <front> or <back>)", 1046);
     M1Store::Item_lv2* l_new_row = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -135,6 +137,7 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::create_table(
     l_new_table->setType(M1Env::TEXT_TABLE_SIID);
     l_new_table->setFieldEdge(QString("%1").arg(p_rows), M1Env::TEI_TABLE_ROWS_SIID);
     l_new_table->setFieldEdge(QString("%1").arg(p_columns), M1Env::TEI_TABLE_COLS_SIID);
+    if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception(QString("%1 outside any <div> (directly in <text>, <body>, <front> or <back>)").arg("<table>"), 1046);
     cm_tei_elements_stack.top().item()->linkTo(l_new_table, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_table;
@@ -178,6 +181,7 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::create_paragraph_quote(const bool p
         l_new_paragraph->setType(M1Env::TEXT_QUOTE_SIID);
     else
         l_new_paragraph->setType(M1Env::TEXT_PARA_SIID);
+    if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception(QString("%1 outside any <div> (directly in <text>, <body>, <front> or <back>)").arg(p_is_quote ? QString("<quote>") : QString("<p>")), 1046);
     cm_tei_elements_stack.top().item()->linkTo(l_new_paragraph, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
     cm_last_created = l_new_paragraph;
@@ -194,6 +198,7 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::create_chunk(
     const QString& p_xml_id,
     const QString& p_xml_lang
 ){
+    if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception(QString("%1 outside any <div> (directly in <text>, <body>, <front> or <back>)").arg(p_tag == "Characters" ? QString("text \"%1\"").arg(M1Store::StorageStatic::maxLengthChop(p_text, 40)) : QString("<%1>").arg(p_tag)), 1046);
     M1Store::Item_lv2* l_new_chunk = M1Store::Item_lv2::getNew(
         // vertex flags
         M1Env::FULL_VERTEX,
@@ -1275,12 +1280,51 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     int l_body_depth = 0;
     bool l_has_lexicon = false;
     bool l_has_text = false;
+    // <text> structure: text and the elements the importer turns into nodes (ls_content_tags) must be inside a <div> or a
+    // <div>-like element (divLikeTags()); otherwise the importer has no container to put them in. Per open element below
+    // <text>: is it a container, + number of open containers
+    bool l_in_text = false;
+    QList<bool> l_text_open;     // per open element below <text>: is it a container
+    int l_containers = 0;
+    int l_structure_errors = 0;
+    auto l_structure_error = [&](const QString& p_what, qint64 p_line){
+        if(l_structure_errors++ < 5)
+            l_errors.append(QString("line %1: %2 outside any <div>: text must be inside a <div> (or <front>, <back>, <titlePage>, ...)")
+                                .arg(p_line).arg(p_what));
+    };
+    // elements for which the importer creates nodes under the current container (the others are ignored, only their text counts)
+    static const QSet<QString> ls_content_tags{
+        "p", "quote", "list", "item", "table", "row", "cell", "figure", "eg", "head", "lg", "l", "note", "cit", "bibl", "q",
+        "name", "term", "title", "hi", "foreign", "span", "formula", "code",
+        "publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"};
 
     static const QMap<QString, QString> ls_list_category{
         {"listPlace", "place"}, {"listOrg", "people"}, {"listEvent", "event"}, {"listObject", "artifact"}, {"listBibl", "source"}};
 
     while(!l_reader.atEnd()){
         QXmlStreamReader::TokenType l_tt = l_reader.readNext();
+        // structure of <text> (see l_text_open)
+        if(!l_in_header && l_tt == QXmlStreamReader::StartElement && l_reader.name() == QString("text") && !l_in_text){
+            l_in_text = true;
+            continue;
+        }
+        if(l_in_text){
+            if(l_tt == QXmlStreamReader::EndElement){
+                if(l_text_open.isEmpty()) l_in_text = false;     // </text>
+                else if(l_text_open.takeLast()) l_containers--;
+            }
+            else if(l_tt == QXmlStreamReader::StartElement){
+                const QString l_name = l_reader.name().toString();
+                const bool l_container = l_name == "div" || divLikeTags().contains(l_name);
+                if(l_containers == 0 && (ls_content_tags.contains(l_name) || titlePageTags().contains(l_name)))
+                    l_structure_error(QString("<%1>").arg(l_name), l_reader.lineNumber());
+                l_text_open.append(l_container);
+                if(l_container) l_containers++;
+            }
+            else if(l_tt == QXmlStreamReader::Characters && l_containers == 0 && !l_reader.isWhitespace())
+                l_structure_error(QString("text \"%1\"").arg(M1Store::StorageStatic::maxLengthChop(l_reader.text().toString().simplified(), 40)),
+                                  l_reader.lineNumber());
+        }
         if(l_tt == QXmlStreamReader::EndElement && l_reader.name() == QString("teiHeader")){
             l_in_header = false;
             continue;
@@ -1327,7 +1371,11 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
             }
         }
         // <div type="bibliography">: ignored for the moment
-        else if(l_tag == "div" && l_reader.attributes().value("type") == QString("bibliography")) l_reader.skipCurrentElement();
+        else if(l_tag == "div" && l_reader.attributes().value("type") == QString("bibliography")){
+            l_reader.skipCurrentElement();
+            // its end tag is consumed here: closed for the structure check too
+            if(l_in_text && !l_text_open.isEmpty() && l_text_open.takeLast()) l_containers--;
+        }
         // <entry> of a <div type="lexicon">: its senses go to the lexicon entry of its @xml:id (see loadLexiconDiv())
         else if(l_tag == "entry"){
             QString l_key = l_reader.attributes().value("xml:id").toString().trimmed();
@@ -1632,10 +1680,14 @@ QList<M1MidPlane::TEIInterface::LexiconKey> M1MidPlane::TEIInterface::lexiconKey
  * p_category (label = category prefix, no Person node: those only come from a <listPerson>). The language of the entry is
  * set if it has none; the occurrence is linked after the previous ones (entry --OCCLX--> chunk, OCCLY reciprocal) and the
  * label of a non-person entry is updated with p_text (see updateLexiconLabel())
+ *
+ * p_person (editor, "Add to Lexicon" on a new person key, see existingPerson() / personFromTei()): Person node owned by the
+ * entry if the entry is created here; the label of the entry is then prefix + the names of the Person (as in the importer)
  * @return the entry (nullptr if p_work is nullptr, p_key is empty or p_category is unknown)
  */
 M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
-                                                                const QString& p_category, const QString& p_lang, const QString& p_text){
+                                                                const QString& p_category, const QString& p_lang, const QString& p_text,
+                                                                M1Store::Item_lv2* p_person){
     if(p_work == nullptr || p_key.length() == 0) return nullptr;
     loadLexicon(p_work, true);
     M1Store::Item_lv2* l_entry = cm_lex_entries.value(p_key, nullptr);
@@ -1649,7 +1701,12 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_
         l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
         l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
         l_entry->linkTo(cm_lex_folders[p_category], M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::at_bottom);
-        qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2 (editor)").arg(p_key).arg(lexiconFolderLabel(p_category));
+        if(p_person != nullptr){
+            l_entry->linkTo(p_person, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+            l_entry->setText_lv1(QString("%1 %2").arg(lexiconLabelPrefix(p_category)).arg(M1MidPlane::PersonInterp::namesText(p_person)));
+        }
+        qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2 (editor)%3").arg(p_key).arg(lexiconFolderLabel(p_category))
+                                            .arg(p_person != nullptr ? " with its Person" : "");
     }
     if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
         l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
@@ -1658,6 +1715,86 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_
     cm_lex_folders.clear();
     cm_lex_entries.clear();
     return l_entry;
+}
+
+/**
+ * @brief The existing Person node having this key (NMTMK), shared by the lexicon entries of all the works (nullptr if none)
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::existingPerson(const QString& p_key){
+    cm_person_cache_loaded = false;
+    loadPersonCache();
+    M1Store::Item_lv2* l_ret = cm_person_by_key.value(p_key, nullptr);
+    cm_person_by_key.clear();
+    cm_person_cache_loaded = false;
+    return l_ret;
+}
+
+/**
+ * @brief Reads a TEI <person> element (as found in a header <listPerson>), e.g. obtained from Gemini by the editor
+ * ("Add to Lexicon" on a new person key). Nothing is written (see createPerson())
+ *
+ * The <person> element is looked for in p_person_xml (anything around it, such as markdown fences, is ignored); its @xml:id is
+ * replaced by p_key. It is read exactly as a <listPerson> entry of an import (readListPerson()).
+ *
+ * @param p_key key (NMTMK) of the person
+ * @param p_person_xml text containing the <person> element
+ * @param p_person [out] the person data
+ * @param p_error [out] why the element could not be read
+ * @return true if the element was read and has at least one <persName>
+ */
+bool M1MidPlane::TEIInterface::parsePersonTei(const QString& p_key, const QString& p_person_xml, PersonTEI& p_person, QString& p_error){
+    static const QRegularExpression ls_re_person(R"(<person\b[^>]*>.*</person\s*>)", QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression ls_re_open(R"(^<person\b([^>]*)>)");
+    static const QRegularExpression ls_re_id(R"(\sxml:id\s*=\s*("[^"]*"|'[^']*'))");
+    QRegularExpressionMatch l_match = ls_re_person.match(p_person_xml);
+    if(!l_match.hasMatch()){
+        p_error = "no <person> element found in the answer";
+        return false;
+    }
+    QString l_xml = l_match.captured(0);
+    QRegularExpressionMatch l_open = ls_re_open.match(l_xml);
+    QString l_attributes = l_open.captured(1);
+    l_attributes.remove(ls_re_id);
+    l_xml.replace(0, l_open.capturedLength(), QString("<person xml:id=\"%1\"%2>").arg(p_key.toHtmlEscaped()).arg(l_attributes));
+
+    const QMap<QString, PersonTEI> l_saved = cm_list_person;
+    cm_list_person.clear();
+    QXmlStreamReader l_reader("<listPerson>" + l_xml + "</listPerson>");
+    try{
+        if(l_reader.readNextStartElement() && l_reader.name() == QString("listPerson")) readListPerson(l_reader);
+    }
+    catch(const M1Env::M1Exception& l_e){
+        p_error = QString("invalid <person> element: %1").arg(l_e.message());
+    }
+    if(p_error.isEmpty() && l_reader.hasError())
+        p_error = QString("invalid <person> element: %1 (line %2)").arg(l_reader.errorString()).arg(l_reader.lineNumber());
+    if(p_error.isEmpty()){
+        if(!cm_list_person.contains(p_key)) p_error = "the <person> element has no <persName>";
+        else p_person = cm_list_person.value(p_key);
+    }
+    cm_list_person = l_saved;
+    return p_error.isEmpty();
+}
+
+/**
+ * @brief Person node made from <person> data read by parsePersonTei(), as an import does it (see getPersonFromKey()): main name
+ * fields, birth/death dates, NMTMK key, alternate names. If a Person with this key already exists, it is completed (never
+ * overwritten) and returned
+ * @param p_key key (NMTMK) of the person
+ * @param p_person the person data (at least one <persName>)
+ * @return the Person node
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::createPerson(const QString& p_key, const PersonTEI& p_person){
+    cm_list_person.clear();
+    cm_person_done.clear();
+    cm_person_cache_loaded = false;
+    cm_list_person[p_key] = p_person;
+    M1Store::Item_lv2* l_person = getPersonFromKey(p_key);
+    cm_list_person.clear();
+    cm_person_done.clear();
+    cm_person_by_key.clear();
+    cm_person_cache_loaded = false;
+    return l_person;
 }
 
 /**

@@ -76,23 +76,9 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     QHBoxLayout* l_bar_layout = new QHBoxLayout();
     l_buttons_bar->setLayout(l_bar_layout);
 
-    // navigation history of the left tree: icons only, labels as tooltips
-    QToolButton* l_back_btn = new QToolButton(l_buttons_bar);
-    l_back_btn->setIcon(QIcon(M1Env::BACK_ICON_PATH));
-    l_back_btn->setToolTip("Back");
-    l_back_btn->setEnabled(false);
-    l_bar_layout->addWidget(l_back_btn);
-    QToolButton* l_home_btn = new QToolButton(l_buttons_bar);
-    l_home_btn->setIcon(QIcon(M1Env::HOME_ICON_PATH));
-    l_home_btn->setToolTip("Home");
-    l_bar_layout->addWidget(l_home_btn);
-    QToolButton* l_forward_btn = new QToolButton(l_buttons_bar);
-    l_forward_btn->setIcon(QIcon(M1Env::FORWARD_ICON_PATH));
-    l_forward_btn->setToolTip("Forward");
-    l_forward_btn->setEnabled(false);
-    l_bar_layout->addWidget(l_forward_btn);
-    QPushButton* l_refresh_btn = new QPushButton("Refresh", l_buttons_bar);
-    l_bar_layout->addWidget(l_refresh_btn);
+    m_tree_display_left = new M1UI::TreeDisplay(l_left_panel, this);
+    // Back / Home / Forward, Refresh, "fields" (the right tree has the same, see below)
+    addTreeNavigation(l_buttons_bar, l_bar_layout, m_tree_display_left);
     // Drag & Drop behaviour (same order as M1UI::TreeDisplay::DropMode)
     QComboBox* l_dd_combo = new QComboBox(l_buttons_bar);
     l_dd_combo->addItem("Link");
@@ -103,9 +89,6 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
                            "Move: the dragged edge is re-created from the drop place and deleted from the old one\n"
                            "Merge: the dragged vertex is merged into the vertex it is dropped on");
     l_bar_layout->addWidget(l_dd_combo);
-    QCheckBox* l_fields_check = new QCheckBox("fields", l_buttons_bar);
-    l_fields_check->setChecked(true);
-    l_bar_layout->addWidget(l_fields_check);
     l_bar_layout->addStretch(1);
 
     QComboBox* l_et_combo = new QComboBox(l_left_panel);
@@ -124,7 +107,6 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     }
     l_panel_layout->addWidget(l_buttons_bar);
 
-    m_tree_display_left = new M1UI::TreeDisplay(l_left_panel, this);
     l_panel_layout->addWidget(m_tree_display_left);
 
     // footer: progress of long operations, e.g. TEI imports (hidden when idle, see showProgress())
@@ -155,8 +137,19 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
     m_web_view->show();
     m_tab_widget->addTab(m_web_view, "HTML");
 
-    m_tree_display_right = new M1UI::TreeDisplay(m_central_widget, this);
-    m_tab_widget->addTab(m_tree_display_right, "Tree");
+    // right tree: its own toolbar (navigation history, Refresh, "fields"); the Drag & Drop, new edge type and new
+    // vertex type combos of the left toolbar apply to both trees
+    QWidget* l_right_tree_panel = new QWidget(m_tab_widget);
+    QVBoxLayout* l_right_tree_layout = new QVBoxLayout(l_right_tree_panel);
+    l_right_tree_layout->setContentsMargins(0, 0, 0, 0);
+    QWidget* l_right_bar = new QWidget(l_right_tree_panel);
+    QHBoxLayout* l_right_bar_layout = new QHBoxLayout(l_right_bar);
+    m_tree_display_right = new M1UI::TreeDisplay(l_right_tree_panel, this);
+    addTreeNavigation(l_right_bar, l_right_bar_layout, m_tree_display_right);
+    l_right_bar_layout->addStretch(1);
+    l_right_tree_layout->addWidget(l_right_bar);
+    l_right_tree_layout->addWidget(m_tree_display_right, 1);
+    m_tab_widget->addTab(l_right_tree_panel, "Tree");
 
     // fields of the vertex highlighted in the left tree
     m_fields_panel = new M1UI::FieldsPanel(m_tab_widget);
@@ -184,34 +177,16 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
                      m_fields_panel, &M1UI::FieldsPanel::setVertex);
     QObject::connect(m_fields_panel, &M1UI::FieldsPanel::fieldsSaved,
                      this, &MainWindow::fieldsSaved);
-    QObject::connect(l_et_combo, &QComboBox::activated,
-                     m_tree_display_left, &M1UI::TreeDisplay::edgeTypeSelected);
-    QObject::connect(l_vt_combo, &QComboBox::activated,
-                     m_tree_display_left, &M1UI::TreeDisplay::vertexTypeSelected);
-    QObject::connect(l_home_btn, &QToolButton::clicked,
-                     m_tree_display_left, &M1UI::TreeDisplay::goHome);
-    QObject::connect(l_back_btn, &QToolButton::clicked,
-                     m_tree_display_left, &M1UI::TreeDisplay::goBack);
-    QObject::connect(l_forward_btn, &QToolButton::clicked,
-                     m_tree_display_left, &M1UI::TreeDisplay::goForward);
-    QObject::connect(m_tree_display_left, &M1UI::TreeDisplay::historyChanged, this,
-                     [l_back_btn, l_forward_btn](bool p_can_go_back, bool p_can_go_forward){
-        l_back_btn->setEnabled(p_can_go_back);
-        l_forward_btn->setEnabled(p_can_go_forward);
-    });
+    for(M1UI::TreeDisplay* l_tree : {m_tree_display_left, m_tree_display_right}){
+        QObject::connect(l_et_combo, &QComboBox::activated, l_tree, &M1UI::TreeDisplay::edgeTypeSelected);
+        QObject::connect(l_vt_combo, &QComboBox::activated, l_tree, &M1UI::TreeDisplay::vertexTypeSelected);
+    }
     QObject::connect(l_dd_combo, &QComboBox::currentIndexChanged,
                      m_tree_display_left, &M1UI::TreeDisplay::dropModeSelected);
     QObject::connect(l_dd_combo, &QComboBox::currentIndexChanged,
                      m_tree_display_right, &M1UI::TreeDisplay::dropModeSelected);
-    QObject::connect(l_refresh_btn, &QPushButton::clicked,
-                     this, &MainWindow::refresh);
     QObject::connect(m_rollback_panel, &M1UI::RollbackPanel::rollbackRequested,
                      this, &MainWindow::rollback);
-    // "fields" tick box: show all edges or only full edges leading to full vertices, then full refresh
-    QObject::connect(l_fields_check, &QCheckBox::toggled, this, [this](bool p_checked){
-        m_tree_display_left->setShowFields(p_checked);
-        refresh();
-    });
 
     // this->setMouseTracking(true);
 
@@ -219,6 +194,50 @@ M1UI::MainWindow::MainWindow(QWidget *p_parent) : QMainWindow(p_parent){
 
     setAttribute(Qt::WA_AcceptDrops, false);
     setAttribute(Qt::WA_AcceptDrops, true);
+}
+
+/**
+ * @brief Navigation controls of a tree display, added to its toolbar: Back / Home / Forward (icons only, labels as
+ * tooltips, enabled according to the tree's own history, see TreeDisplay::historyChanged()), "Refresh" (whole window,
+ * see refresh()) and the "fields" tick box (all edges, or only full edges leading to full vertices, in this tree only)
+ * @param p_bar the toolbar widget (parent of the controls)
+ * @param p_bar_layout its layout
+ * @param p_tree the tree display the controls act on
+ */
+void M1UI::MainWindow::addTreeNavigation(QWidget* p_bar, QHBoxLayout* p_bar_layout, M1UI::TreeDisplay* p_tree){
+    QToolButton* l_back_btn = new QToolButton(p_bar);
+    l_back_btn->setIcon(QIcon(M1Env::BACK_ICON_PATH));
+    l_back_btn->setToolTip("Back");
+    l_back_btn->setEnabled(false);
+    p_bar_layout->addWidget(l_back_btn);
+    QToolButton* l_home_btn = new QToolButton(p_bar);
+    l_home_btn->setIcon(QIcon(M1Env::HOME_ICON_PATH));
+    l_home_btn->setToolTip("Home");
+    p_bar_layout->addWidget(l_home_btn);
+    QToolButton* l_forward_btn = new QToolButton(p_bar);
+    l_forward_btn->setIcon(QIcon(M1Env::FORWARD_ICON_PATH));
+    l_forward_btn->setToolTip("Forward");
+    l_forward_btn->setEnabled(false);
+    p_bar_layout->addWidget(l_forward_btn);
+    QPushButton* l_refresh_btn = new QPushButton("Refresh", p_bar);
+    p_bar_layout->addWidget(l_refresh_btn);
+    QCheckBox* l_fields_check = new QCheckBox("fields", p_bar);
+    l_fields_check->setChecked(p_tree->showFields());
+    p_bar_layout->addWidget(l_fields_check);
+
+    QObject::connect(l_home_btn, &QToolButton::clicked, p_tree, &M1UI::TreeDisplay::goHome);
+    QObject::connect(l_back_btn, &QToolButton::clicked, p_tree, &M1UI::TreeDisplay::goBack);
+    QObject::connect(l_forward_btn, &QToolButton::clicked, p_tree, &M1UI::TreeDisplay::goForward);
+    QObject::connect(p_tree, &M1UI::TreeDisplay::historyChanged, this,
+                     [l_back_btn, l_forward_btn](bool p_can_go_back, bool p_can_go_forward){
+        l_back_btn->setEnabled(p_can_go_back);
+        l_forward_btn->setEnabled(p_can_go_forward);
+    });
+    QObject::connect(l_refresh_btn, &QPushButton::clicked, this, &MainWindow::refresh);
+    QObject::connect(l_fields_check, &QCheckBox::toggled, this, [this, p_tree](bool p_checked){
+        p_tree->setShowFields(p_checked);
+        refresh();
+    });
 }
 
 /**
@@ -336,6 +355,7 @@ void M1UI::MainWindow::refresh(){
     M1UI::TreeRow::invalidateAllCaches();
     // rebuild from the same root: new TreeRows --> new Interps; the old ones are released with the old rows
     m_tree_display_left->gotoVertex(nullptr);
+    m_tree_display_right->gotoVertex(nullptr);
     m_fields_panel->setVertex(l_vertex);
     M1_FUNC_EXIT
 }
@@ -377,6 +397,7 @@ void M1UI::MainWindow::rollback(int p_count){
 
     // pointers held by the UI may designate vertices created by the rolled-back transactions
     m_tree_display_left->ensureValidRoot();
+    m_tree_display_right->ensureValidRoot();
     if(!M1Store::Archive::vertexAlive(m_fields_panel->vertex())) m_fields_panel->setVertex(nullptr);
     refresh();
     // the Rollback tab is not rebuilt automatically: the rolled-back transactions must disappear from it

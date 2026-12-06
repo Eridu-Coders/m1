@@ -928,6 +928,40 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
             qCDebug(g_cat_tei).noquote() << cm_indent << QString("<div type=%1 n=%2> start").arg(l_type).arg(l_div_n);
             cm_indent += QString(" ").repeated(l_indent_count);
         }
+        // front / back matter, title page, epigraph: <div>-like containers (TEXT_DIV whose TETAG field holds the tag,
+        // see divLikeTags()), so that the exporter can write them back as such
+        else if(l_tt == QXmlStreamReader::StartElement && divLikeTags().contains(l_tok_name.toString())){
+            const QString l_tag = l_tok_name.toString();
+            const QString l_type = l_xml_reader.attributes().value("type").toString();
+            M1Store::Item_lv2* l_div = create_div(l_type, "");
+            l_div->setText_lv1(l_type.isEmpty() ? QString("<%1>").arg(l_tag) : QString("<%1 type=%2>").arg(l_tag, l_type));
+            l_div->setFieldEdge(l_tag, M1Env::TEI_TAG_NAME_SIID);
+            cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::Div, l_div));
+            qCDebug(g_cat_tei).noquote() << cm_indent << QString("<%1> start").arg(l_tag);
+            cm_indent += QString(" ").repeated(l_indent_count);
+        }
+        else if(l_tt == QXmlStreamReader::EndElement && divLikeTags().contains(l_tok_name.toString())){
+            cm_tei_elements_stack.pop();
+            cm_indent.chop(l_indent_count);
+        }
+        // title page lines (<titlePart>, <byline>, <docAuthor>, ...): block-level chunks holding inline sub-chunks,
+        // label "[tag] joined text" set when the element closes
+        else if(!l_in_table && l_tt == QXmlStreamReader::StartElement && titlePageTags().contains(l_tok_name.toString())){
+            const QString l_tag = l_tok_name.toString();
+            const QString l_type = l_xml_reader.attributes().value("type").toString();
+            const QString l_rend = l_xml_reader.attributes().value("rend").toString();
+            const QString l_lang = l_xml_reader.attributes().value("xml:lang").toString();
+            cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkHeading,
+                                                     create_chunk(QString("[%1]").arg(l_tag), l_tag, l_type, "", "", l_rend, "", l_lang)));
+            qCDebug(g_cat_tei).noquote() << cm_indent << QString("<%1 type=%2> start").arg(l_tag, l_type);
+            cm_indent += QString(" ").repeated(l_indent_count);
+        }
+        else if(!l_in_table && l_tt == QXmlStreamReader::EndElement && titlePageTags().contains(l_tok_name.toString())){
+            const QString l_tag = l_tok_name.toString();
+            cm_tei_elements_stack.top().item()->setText_lv1(QString("[%1] %2").arg(l_tag, cm_tei_elements_stack.top().joinedText()));
+            cm_tei_elements_stack.pop();
+            cm_indent.chop(l_indent_count);
+        }
         // </div>
         else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "div"){
             cm_tei_elements_stack.pop();
@@ -937,6 +971,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
         // <eg xml:space="preserve">: block of preformatted text (line breaks kept). The whole content is read at once
         // (sub-elements flattened, end element consumed) into a single Characters chunk owned by the TEIEG node
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "eg"){
+            if(cm_tei_elements_stack.empty()) throw M1Env::M1Exception("<eg> outside any <div> (directly in <text>, <body>, <front> or <back>)", 1046);
             M1Store::Item_lv2* l_eg = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "<eg>");
             l_eg->setType(M1Env::TEXT_EG_SIID);
             cm_tei_elements_stack.top().item()->linkTo(l_eg, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);

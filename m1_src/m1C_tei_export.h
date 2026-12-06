@@ -42,6 +42,7 @@ public:
     static QList<M1Store::Item_lv2*> children(const M1Store::Item_lv2* p_node);
     static QString element(const M1Store::Item_lv2* p_node, const int p_indent = 0);
     static QString textBody(const M1Store::Item_lv2* p_text, const int p_indent = 0);
+    static QString textContent(const M1Store::Item_lv2* p_text, const int p_indent = 0);
 
     // lexicon
     static QString entryCategory(const M1Store::Item_lv2* p_entry);

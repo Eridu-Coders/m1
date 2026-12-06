@@ -119,8 +119,9 @@ public:
     virtual QString tabTitle() const {return "AI Chat";}
     virtual bool wantsFocus() const {return true;}
     void rebuild();
-    /// the Interp is being destroyed: the panel no longer uses it
-    void detach(){m_interp = nullptr;}
+    /// the Interp is being destroyed: the pending draft is written, then the panel no longer uses it
+    void detach(){flushDraft(); m_interp = nullptr;}
+    void flushDraft();
 protected:
     void hideEvent(QHideEvent* p_event) override;
 private:
@@ -133,6 +134,9 @@ private:
     void saveInstructions();
     void saveField(const QString& p_value, unsigned short p_field_siid, const QString& p_what);
     void showLatestCycle(QWebEngineView* p_view);
+    void loadDraft();
+    QTimer* m_draft_timer = nullptr;        ///< draft written to the graph 1 s after the last keystroke (see flushDraft())
+    bool m_draft_pending = false;           ///< the prompt area differs from the draft field (not written yet)
     QString usageText() const;
     void setBusyUi(bool p_busy);
     void startChat();

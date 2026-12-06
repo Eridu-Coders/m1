@@ -29,6 +29,8 @@
  * synthetic characters) guards against anything that slipped through the key filtering.
  */
 #include "m1C_interp.h"
+#include "m1C_interp_aichat_widgets.h"
+#include "m1B_gemini.h"
 #include "m1A_env.h"
 #include "m1B_graph_init.h"
 #include "m1B_lv2_iterators.h"
@@ -44,6 +46,8 @@
 #include <QAbstractTextDocumentLayout>
 #include <QPainter>
 #include <QDialog>
+#include <QEventLoop>
+#include <QSettings>
 #include <QDialogButtonBox>
 #include <QMessageBox>
 #include <QMenu>
@@ -610,6 +614,36 @@ public slots:
             QMessageBox::warning(this, l_title, "Could not find the element containing the selection.");
             return;
         }
+        // 3b) "Add name" / "Add term" on a selection containing an existing <name>/<term> (a child of P at either end of the
+        // selection or between them): that element is extended to the whole selection, without the dialog (see extendNameTerm())
+        if(l_name_term){
+            QList<M1Store::Item_lv2*> l_found;      // <name>/<term> children of P from cS to cE
+            bool l_nested = false;                  // <name>/<term> deeper inside the other children
+            bool l_in = false;
+            for(const auto& l_child : l_P_interp->descendants()){
+                M1Store::Item_lv2* l_item = l_child->myself();
+                if(l_item == l_cS) l_in = true;
+                if(l_in)
+                    if(TEI_ChunkInterp* l_chunk = dynamic_cast<TEI_ChunkInterp*>(l_child.get())){
+                        if(l_chunk->chunkTag() == "name" || l_chunk->chunkTag() == "term") l_found.append(l_item);
+                        else if(containsNameTerm(l_chunk)) l_nested = true;
+                    }
+                if(l_item == l_cE) break;
+            }
+            if(l_found.size() > 1 || (l_found.size() == 1 && l_nested)){
+                QMessageBox::warning(this, l_title, "The selection contains several <name>/<term> elements: none of them can be extended to it.");
+                return;
+            }
+            if(l_found.isEmpty() && l_nested){
+                QMessageBox::warning(this, l_title, "The selection contains a <name>/<term> inside another element (<hi>, <q>, ...):\n"
+                                                     "it cannot be extended to the selection.");
+                return;
+            }
+            if(l_found.size() == 1){
+                extendNameTerm(l_title, l_found.first(), l_P, l_P_interp, l_S, l_E, l_cS, l_cE, l_a, l_b);
+                return;
+            }
+        }
         if(l_cS != l_S && !(l_a == 0 && firstLeaf(l_cS) == l_S)){
             QMessageBox::warning(this, l_title, QString("The selection starts inside %1 but does not cover all of it.").arg(tagOf(l_cS)));
             return;
@@ -658,30 +692,33 @@ public slots:
         }
         else if(!quoteHiDialog(l_title, l_preview_text, l_lang_code, l_rend_value)) return;
 
+        // 4b) new person key added to the lexicon: its Person node (shared by all the works) if it exists, else its
+        // description by Gemini (TEI <person>, read as a <listPerson> entry of an import). Before any graph change
+        M1Store::Item_lv2* l_person = nullptr;
+        M1MidPlane::PersonTEI l_person_data;
+        bool l_create_person = false;
+        if(l_name_term && l_nt.m_new_key && l_nt.m_add_to_lexicon && M1MidPlane::TEIInterface::isPersonCategory(l_nt.m_category)){
+            l_person = M1MidPlane::TEIInterface::existingPerson(l_nt.m_key);
+            if(l_person == nullptr){
+                QString l_answer, l_error;
+                const QString l_passage = document()->findBlock(l_s).text().replace(QChar::LineSeparator, ' ').simplified();
+                if(askGeminiPerson(l_nt.m_key, l_nt.m_category, document()->toPlainText().mid(l_s, l_e - l_s).simplified(),
+                                   l_passage, QString(l_work->text()), l_answer, l_error))
+                    l_create_person = M1MidPlane::TEIInterface::parsePersonTei(l_nt.m_key, l_answer, l_person_data, l_error);
+                if(!l_create_person){
+                    QMessageBox::StandardButton l_choice = QMessageBox::question(this, l_title,
+                        QString("No Person description could be obtained for [%1]:\n%2\n\n"
+                                "Create the lexicon entry without a Person node?").arg(l_nt.m_key).arg(l_error),
+                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+                    if(l_choice != QMessageBox::Yes) return;
+                }
+            }
+        }
+
         // 5) graph changes
         {
             M1Store::Transaction l_archive_tx(QString("New <%1>").arg(p_tag));
-            static const QRegularExpression l_re_lead_ws(R"(^\s+)");
-            static const QRegularExpression l_re_trail_ws(R"(\s+$)");
 
-            // nothing but whitespace before / after the selection in S / E: no split, the whitespace is dropped
-            bool l_dropped_lead_ws = false;
-            if(l_cS == l_S && l_a > 0 && l_tS.left(l_a).trimmed().isEmpty()){
-                l_tS = l_tS.mid(l_a);
-                if(l_S == l_E){ l_b -= l_a; l_tE = l_tS; }
-                l_a = 0;
-                l_S->setText_lv1(l_tS);
-                l_dropped_lead_ws = true;
-            }
-            if(l_cE == l_E && l_b < l_tE.length() && l_tE.mid(l_b).trimmed().isEmpty()){
-                l_tE = l_tE.left(l_b);
-                if(l_S == l_E) l_tS = l_tE;
-                l_E->setText_lv1(l_tE);
-            }
-            const bool l_start_split = l_cS == l_S && l_a > 0;
-            const bool l_end_split = l_cE == l_E && l_b < l_tE.length();
-
-            // the <q> chunk, inserted in P just below cS
             M1Store::Item_lv2* l_q = newChunk(QString("[%1]").arg(p_tag), p_tag);
             if(l_lang_code.length() > 0) l_q->setFieldEdge(l_lang_code, M1Env::TEI_LANG_ATTR_SIID);
             if(l_rend_value.length() > 0) l_q->setFieldEdge(l_rend_value, M1Env::TEI_REND_ATTR_SIID);
@@ -689,69 +726,7 @@ public slots:
                 if(p_tag == "name") l_q->setFieldEdge(l_nt.m_category, M1Env::TEI_TYPE_ATTR_SIID);
                 l_q->setFieldEdge(l_nt.m_key, M1Env::TEI_NAME_TERM_KEY_SIID);
             }
-            M1Store::Item_lv2* l_edge_cS = owningEdge(l_cS);
-            l_P->linkTo(l_q, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_edge_cS);
-
-            QString l_q_pctlf, l_q_pctrt;
-            QList<M1Store::Item_lv2*> l_to_move = l_covered;
-            M1Store::Item_lv2* l_first_inside = nullptr;    // new chunk holding the selected part of S (start split)
-            QString l_after_pctrt;                          // S == E, split at both ends: S's trailing punctuation
-
-            if(l_start_split){
-                // S stays in P with the text before the selection, the selected part goes into a new chunk inside <q>
-                QString l_before = l_tS.left(l_a);
-                if(l_before.contains(l_re_trail_ws)) l_q_pctlf = " ";
-                l_before.remove(l_re_trail_ws);
-                QString l_inside = l_S == l_E ? l_tS.mid(l_a, l_b - l_a) : l_tS.mid(l_a);
-                l_first_inside = newChunk(l_inside, "Characters");
-                l_q->linkTo(l_first_inside, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
-                l_S->setText_lv1(l_before);
-                // S's trailing punctuation follows the end of its original text
-                QString l_S_pctrt = l_S->getField(M1Env::PCTRT_SIID);
-                setOrClearField(l_S, M1Env::PCTRT_SIID, "");
-                if(l_S != l_E) setOrClearField(l_first_inside, M1Env::PCTRT_SIID, l_S_pctrt);
-                else if(!l_end_split) l_q_pctrt = l_S_pctrt;
-                else l_after_pctrt = l_S_pctrt;
-                l_to_move.removeFirst();
-            }
-            else{
-                l_q_pctlf = l_cS->getField(M1Env::PCTLF_SIID);
-                if(l_q_pctlf.isEmpty() && l_dropped_lead_ws) l_q_pctlf = " ";
-                setOrClearField(l_cS, M1Env::PCTLF_SIID, "");
-            }
-
-            M1Store::Item_lv2* l_after = nullptr;
-            if(l_end_split){
-                // the text after the selection goes into a new chunk placed after <q> in P
-                QString l_after_text = l_tE.mid(l_b);
-                bool l_ws = l_after_text.contains(l_re_lead_ws);
-                l_after_text.remove(l_re_lead_ws);
-                l_after = newChunk(l_after_text, "Characters");
-                M1Store::Item_lv2* l_edge_q = owningEdge(l_q);
-                l_P->linkTo(l_after, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_edge_q);
-                if(l_ws) l_after->setFieldEdge(" ", M1Env::PCTLF_SIID);
-                if(l_start_split && l_S == l_E)
-                    setOrClearField(l_after, M1Env::PCTRT_SIID, l_after_pctrt);
-                else{
-                    setOrClearField(l_after, M1Env::PCTRT_SIID, l_E->getField(M1Env::PCTRT_SIID));
-                    setOrClearField(l_E, M1Env::PCTRT_SIID, "");
-                    l_E->setText_lv1(l_tE.left(l_b));
-                }
-            }
-            else if(!(l_start_split && l_S == l_E)){
-                l_q_pctrt = l_cE->getField(M1Env::PCTRT_SIID);
-                setOrClearField(l_cE, M1Env::PCTRT_SIID, "");
-            }
-
-            // covered children of P --> under <q> (after the split-off first part, if any)
-            for(M1Store::Item_lv2* l_item : l_to_move){
-                M1Store::Item_lv2* l_old_edge = owningEdge(l_item);
-                if(l_old_edge != nullptr) l_old_edge->deleteEdge();
-                l_q->linkTo(l_item, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
-            }
-
-            setOrClearField(l_q, M1Env::PCTLF_SIID, l_q_pctlf);
-            setOrClearField(l_q, M1Env::PCTRT_SIID, l_q_pctrt);
+            wrapSelection(l_P, l_q, l_S, l_E, l_cS, l_cE, l_a, l_b, l_tS, l_tE, l_covered);
 
             // structure caches, then the "[q] joined text" label
             l_P_interp->resetStructure();
@@ -760,8 +735,10 @@ public slots:
                 const QString l_joined = joinedText(l_q_interp);
                 l_q->setText_lv1(QString("[%1] %2").arg(p_tag).arg(l_joined));
                 // occurrence of the lexicon entry of the key (created if new)
-                if(l_name_term)
-                    M1MidPlane::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined);
+                if(l_name_term && l_nt.m_add_to_lexicon){
+                    if(l_create_person) l_person = M1MidPlane::TEIInterface::createPerson(l_nt.m_key, l_person_data);
+                    M1MidPlane::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined, l_person);
+                }
             }
             qCDebug(g_cat_tmp_spotlight).noquote() << "TEI edit, new <" + p_tag + ">:" << l_q->dbgShort() << "in" << l_P->dbgShort();
         }
@@ -769,6 +746,210 @@ public slots:
         // 6) refresh
         rebuild();
         emit structureChanged();
+    }
+
+    /// true if a <name>/<term> chunk is found among the descendants of p_container (at any depth)
+    static bool containsNameTerm(TEI_Container* p_container){
+        for(const auto& l_child : p_container->descendants())
+            if(TEI_ChunkInterp* l_chunk = dynamic_cast<TEI_ChunkInterp*>(l_child.get()))
+                if(l_chunk->chunkTag() == "name" || l_chunk->chunkTag() == "term" || containsNameTerm(l_chunk)) return true;
+        return false;
+    }
+
+    /**
+     * @brief "Add name" / "Add term" on a selection containing an existing <name>/<term> N: N is extended to cover the union
+     * of the selection and of its own text. No dialog: N keeps its key, @type, @xml:lang, @rend and lexicon occurrence
+     *
+     * N is a child of P (the lowest common ancestor of the selection ends) and either one of the ends (the selection then
+     * starts / ends inside it) or between them. N is unwrapped (its children go to P in its place, its separators to its
+     * first / last child), then the whole span is wrapped again in N itself by wrapSelection(), as a new inline chunk would be.
+     * N's label becomes "[tag] joined text" and the label of its lexicon entry, if any, is updated if the text is longer
+     * (TEIInterface::updateEntryLabel(): not for person entries, whose label is made of the Person's names)
+     *
+     * Parameters: as computed by newInlineChunk() (steps 2 and 3)
+     */
+    void extendNameTerm(const QString& p_title, M1Store::Item_lv2* l_N, M1Store::Item_lv2* l_P, TEI_Container* l_P_interp,
+                        M1Store::Item_lv2* l_S, M1Store::Item_lv2* l_E, M1Store::Item_lv2* l_cS, M1Store::Item_lv2* l_cE, int l_a, int l_b){
+        const QString l_tag = l_N->getField(M1Env::TEI_TAG_NAME_SIID);
+        std::shared_ptr<Interp> l_N_shared = Interp::getInterp(l_N);
+        TEI_Container* l_N_interp = dynamic_cast<TEI_Container*>(l_N_shared.get());
+        if(l_N_interp == nullptr) return;
+        if(l_cS == l_N && l_cE == l_N){
+            QMessageBox::information(this, p_title, QString("The selection is already within this <%1>.").arg(l_tag));
+            return;
+        }
+        QList<M1Store::Item_lv2*> l_kids;
+        for(const auto& l_child : l_N_interp->descendants())
+            if(dynamic_cast<TEI_ChunkInterp*>(l_child.get()) != nullptr) l_kids.append(l_child->myself());
+        if(l_kids.isEmpty()){
+            QMessageBox::warning(this, p_title, QString("This <%1> has no sub-chunks (imported in an old format): it cannot be extended.").arg(l_tag));
+            return;
+        }
+
+        // union with N: an end of the selection inside N moves to the corresponding end of N
+        if(l_cS == l_N){ l_S = firstLeaf(l_N); l_a = 0; }
+        if(l_cE == l_N){ l_E = lastLeaf(l_N); l_b = QString(l_E->text()).length(); }
+        const QString l_tS = l_S->text(), l_tE = l_E->text();
+        if(l_cS != l_N && l_cS != l_S && !(l_a == 0 && firstLeaf(l_cS) == l_S)){
+            QMessageBox::warning(this, p_title, QString("The selection starts inside %1 but does not cover all of it.").arg(tagOf(l_cS)));
+            return;
+        }
+        if(l_cE != l_N && l_cE != l_E && !(l_b == l_tE.length() && lastLeaf(l_cE) == l_E)){
+            QMessageBox::warning(this, p_title, QString("The selection ends inside %1 but does not cover all of it.").arg(tagOf(l_cE)));
+            return;
+        }
+        bool l_in = false;
+        for(const auto& l_child : l_P_interp->descendants()){
+            M1Store::Item_lv2* l_item = l_child->myself();
+            if(l_item == l_cS) l_in = true;
+            if(l_in)
+                if(TEI_ChunkInterp* l_chunk = dynamic_cast<TEI_ChunkInterp*>(l_child.get()); l_chunk != nullptr && l_chunk->isBlockLevel()){
+                    QMessageBox::warning(this, p_title, QString("The selection cannot contain a block element (%1).").arg(tagOf(l_item)));
+                    return;
+                }
+            if(l_item == l_cE) break;
+        }
+
+        {
+            M1Store::Transaction l_archive_tx(QString("Extend <%1>").arg(l_tag));
+            // 1) unwrap N: its children go to P in its place (old OWNS edges deleted -- EDGE_DEAD), N's separators to its first / last child
+            M1Store::Item_lv2* l_N_edge = owningEdge(l_N);
+            const QString l_N_pctlf = l_N->getField(M1Env::PCTLF_SIID);
+            const QString l_N_pctrt = l_N->getField(M1Env::PCTRT_SIID);
+            M1Store::Item_lv2* l_prev = l_N_edge;
+            for(M1Store::Item_lv2* l_kid : l_kids){
+                M1Store::Item_lv2* l_old_edge = owningEdge(l_kid);
+                if(l_old_edge != nullptr) l_old_edge->deleteEdge();
+                l_prev = l_P->linkTo(l_kid, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_prev);
+            }
+            if(l_kids.first()->getField(M1Env::PCTLF_SIID).isEmpty()) setOrClearField(l_kids.first(), M1Env::PCTLF_SIID, l_N_pctlf);
+            setOrClearField(l_kids.last(), M1Env::PCTRT_SIID, l_kids.last()->getField(M1Env::PCTRT_SIID) + l_N_pctrt);
+            setOrClearField(l_N, M1Env::PCTLF_SIID, "");
+            setOrClearField(l_N, M1Env::PCTRT_SIID, "");
+            if(l_N_edge != nullptr) l_N_edge->deleteEdge();
+            l_P_interp->resetStructure();
+            l_N_interp->resetStructure();
+
+            // 2) the whole span, from the start of the selection or of N to the end of the selection or of N, wrapped in N again
+            if(l_cS == l_N) l_cS = l_kids.first();
+            if(l_cE == l_N) l_cE = l_kids.last();
+            QList<M1Store::Item_lv2*> l_covered;
+            l_in = false;
+            for(const auto& l_child : l_P_interp->descendants()){
+                M1Store::Item_lv2* l_item = l_child->myself();
+                if(l_item == l_cS) l_in = true;
+                if(l_in && dynamic_cast<TEI_ChunkInterp*>(l_child.get()) != nullptr) l_covered.append(l_item);
+                if(l_item == l_cE) break;
+            }
+            wrapSelection(l_P, l_N, l_S, l_E, l_cS, l_cE, l_a, l_b, l_tS, l_tE, l_covered);
+
+            // 3) labels: N, then its lexicon entry (if the text is longer)
+            l_P_interp->resetStructure();
+            l_N_interp->resetStructure();
+            const QString l_joined = joinedText(l_N_interp);
+            l_N->setText_lv1(QString("[%1] %2").arg(l_tag, l_joined));
+            if(M1Store::Item_lv2* l_entry = TEI_ChunkInterp::lexiconEntryOf(l_N))
+                M1MidPlane::TEIInterface::updateEntryLabel(l_entry, l_joined);
+            qCDebug(g_cat_tmp_spotlight).noquote() << "TEI edit, <" + l_tag + "> extended:" << l_N->dbgShort() << "in" << l_P->dbgShort();
+        }
+        rebuild();
+        emit structureChanged();
+    }
+
+    /**
+     * @brief graph part of newInlineChunk() / extendNameTerm(): puts the selection under p_q, inserted in P just below cS
+     *
+     * The children of P from cS to cE (p_covered) are moved under p_q; the leaves cut by the selection (S at offset p_a,
+     * E at offset p_b) are split, the parts outside the selection staying in P; separators (PCTLF/PCTRT) go to p_q or to the
+     * split-off pieces outside it, never inside. Must be called within a Transaction; structure caches are not reset here
+     */
+    void wrapSelection(M1Store::Item_lv2* l_P, M1Store::Item_lv2* l_q, M1Store::Item_lv2* l_S, M1Store::Item_lv2* l_E,
+                       M1Store::Item_lv2* l_cS, M1Store::Item_lv2* l_cE, int l_a, int l_b, QString l_tS, QString l_tE,
+                       const QList<M1Store::Item_lv2*>& l_covered){
+        static const QRegularExpression l_re_lead_ws(R"(^\s+)");
+        static const QRegularExpression l_re_trail_ws(R"(\s+$)");
+
+        // nothing but whitespace before / after the selection in S / E: no split, the whitespace is dropped
+        bool l_dropped_lead_ws = false;
+        if(l_cS == l_S && l_a > 0 && l_tS.left(l_a).trimmed().isEmpty()){
+            l_tS = l_tS.mid(l_a);
+            if(l_S == l_E){ l_b -= l_a; l_tE = l_tS; }
+            l_a = 0;
+            l_S->setText_lv1(l_tS);
+            l_dropped_lead_ws = true;
+        }
+        if(l_cE == l_E && l_b < l_tE.length() && l_tE.mid(l_b).trimmed().isEmpty()){
+            l_tE = l_tE.left(l_b);
+            if(l_S == l_E) l_tS = l_tE;
+            l_E->setText_lv1(l_tE);
+        }
+        const bool l_start_split = l_cS == l_S && l_a > 0;
+        const bool l_end_split = l_cE == l_E && l_b < l_tE.length();
+
+        // the new chunk, inserted in P just below cS
+        M1Store::Item_lv2* l_edge_cS = owningEdge(l_cS);
+        l_P->linkTo(l_q, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_edge_cS);
+
+        QString l_q_pctlf, l_q_pctrt;
+        QList<M1Store::Item_lv2*> l_to_move = l_covered;
+        M1Store::Item_lv2* l_first_inside = nullptr;    // new chunk holding the selected part of S (start split)
+        QString l_after_pctrt;                          // S == E, split at both ends: S's trailing punctuation
+
+        if(l_start_split){
+            // S stays in P with the text before the selection, the selected part goes into a new chunk inside <q>
+            QString l_before = l_tS.left(l_a);
+            if(l_before.contains(l_re_trail_ws)) l_q_pctlf = " ";
+            l_before.remove(l_re_trail_ws);
+            QString l_inside = l_S == l_E ? l_tS.mid(l_a, l_b - l_a) : l_tS.mid(l_a);
+            l_first_inside = newChunk(l_inside, "Characters");
+            l_q->linkTo(l_first_inside, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+            l_S->setText_lv1(l_before);
+            // S's trailing punctuation follows the end of its original text
+            QString l_S_pctrt = l_S->getField(M1Env::PCTRT_SIID);
+            setOrClearField(l_S, M1Env::PCTRT_SIID, "");
+            if(l_S != l_E) setOrClearField(l_first_inside, M1Env::PCTRT_SIID, l_S_pctrt);
+            else if(!l_end_split) l_q_pctrt = l_S_pctrt;
+            else l_after_pctrt = l_S_pctrt;
+            l_to_move.removeFirst();
+        }
+        else{
+            l_q_pctlf = l_cS->getField(M1Env::PCTLF_SIID);
+            if(l_q_pctlf.isEmpty() && l_dropped_lead_ws) l_q_pctlf = " ";
+            setOrClearField(l_cS, M1Env::PCTLF_SIID, "");
+        }
+
+        M1Store::Item_lv2* l_after = nullptr;
+        if(l_end_split){
+            // the text after the selection goes into a new chunk placed after <q> in P
+            QString l_after_text = l_tE.mid(l_b);
+            bool l_ws = l_after_text.contains(l_re_lead_ws);
+            l_after_text.remove(l_re_lead_ws);
+            l_after = newChunk(l_after_text, "Characters");
+            M1Store::Item_lv2* l_edge_q = owningEdge(l_q);
+            l_P->linkTo(l_after, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_specified, M1Store::InsertionPoint::at_top, l_edge_q);
+            if(l_ws) l_after->setFieldEdge(" ", M1Env::PCTLF_SIID);
+            if(l_start_split && l_S == l_E)
+                setOrClearField(l_after, M1Env::PCTRT_SIID, l_after_pctrt);
+            else{
+                setOrClearField(l_after, M1Env::PCTRT_SIID, l_E->getField(M1Env::PCTRT_SIID));
+                setOrClearField(l_E, M1Env::PCTRT_SIID, "");
+                l_E->setText_lv1(l_tE.left(l_b));
+            }
+        }
+        else if(!(l_start_split && l_S == l_E)){
+            l_q_pctrt = l_cE->getField(M1Env::PCTRT_SIID);
+            setOrClearField(l_cE, M1Env::PCTRT_SIID, "");
+        }
+
+        // covered children of P --> under <q> (after the split-off first part, if any)
+        for(M1Store::Item_lv2* l_item : l_to_move){
+            M1Store::Item_lv2* l_old_edge = owningEdge(l_item);
+            if(l_old_edge != nullptr) l_old_edge->deleteEdge();
+            l_q->linkTo(l_item, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+        }
+
+        setOrClearField(l_q, M1Env::PCTLF_SIID, l_q_pctlf);
+        setOrClearField(l_q, M1Env::PCTRT_SIID, l_q_pctrt);
     }
 
     /// writes changed chunk texts / separators to the graph. Returns false if nothing could be saved
@@ -1060,12 +1241,90 @@ private:
         return true;
     }
 
+    /**
+     * @brief Asks Gemini for the TEI <person> description of a new person key ("Add to Lexicon", see newInlineChunk())
+     *
+     * Default model of the settings (m1_settings.ini), low thinking level. While the answer is awaited, the AI chat wait pop-up
+     * (turning wheel, progress, Cancel) is shown, application-modal.
+     * @param p_key the new key
+     * @param p_category lexicon category (ruler, scholar, prophet)
+     * @param p_name the selected text
+     * @param p_passage the paragraph containing it (to identify the person)
+     * @param p_work title of the work
+     * @param p_answer [out] the answer (raw)
+     * @param p_error [out] why there is no answer
+     * @return true if an answer was received
+     */
+    bool askGeminiPerson(const QString& p_key, const QString& p_category, const QString& p_name, const QString& p_passage,
+                         const QString& p_work, QString& p_answer, QString& p_error){
+        const QString l_folder = M1MidPlane::TEIInterface::lexiconFolderLabelOf(p_category);
+        const QString l_system =
+            "You are an expert in prosopography and in TEI P5 encoding. You answer with exactly one TEI <person> element "
+            "and nothing else: no explanation, no markdown code fence.";
+        const QString l_prompt = QString(
+            "Give the TEI P5 <person> element describing the person below, as it would appear in the <listPerson> of a TEI header.\n\n"
+            "Person: %1\n"
+            "Lexicon key: %2\n"
+            "Category: %3 (%4)\n"
+            "Work: %5\n"
+            "Passage of the work where the name occurs: %6\n\n"
+            "Rules:\n"
+            "- root element: <person xml:id=\"%2\" type=\"%4\">.\n"
+            "- first <persName>: the usual name of the person (the one used in English scholarship), broken into its parts, "
+            "each part's text directly inside its element: <roleName type=\"honorific\"> (Saint, Rabbi, ...), other <roleName> "
+            "for titles (King, Caliph, ...), <forename> (type=\"first\" or \"middle\"), <genName> for a regnal number (\"II\") "
+            "or type=\"generational\" (Jr., Sr.), <surname> (type=\"patronymic\" for a patronymic), <addName> with @type "
+            "patronymic, toponymic, alias, epithet, cognomen or nickname, <nameLink> for particles (de, of, ibn, ...), "
+            "<placeName> inside <addName type=\"toponymic\">. No other elements inside <persName>.\n"
+            "- further <persName> elements for other well-attested names: type=\"full\" (full name), type=\"birth\" (birth name), "
+            "type=\"regnal\" (regnal name); with @xml:lang (la, grc, akk, sux, ar, he, ...) for names in the original language.\n"
+            "- <birth> and <death> with @when (ISO 8601, negative years for BCE, e.g. \"-0685\"), or @notBefore / @notAfter "
+            "when uncertain; leave them out if unknown.\n"
+            "- no other elements (no <note>, <bibl>, <occupation>, ...).\n"
+            "- if you cannot identify the person, answer with a <person> element holding only a <persName> with the name as given.")
+            .arg(p_name, p_key, LexiconFolderInterp::categoryLabel(l_folder), p_category, p_work, p_passage);
+
+        M1Store::GeminiBackend l_backend;
+        AIChatWaitPopup l_popup(this);
+        l_popup.setWindowTitle(QString("Gemini: %1").arg(p_key));
+        l_popup.setWindowModality(Qt::ApplicationModal);
+        QEventLoop l_loop;
+        bool l_done = false;
+        bool l_ok = false;
+        connect(&l_backend, &M1Store::GeminiBackend::progress, &l_popup, [&l_popup](int p_chars, qint64 p_tokens){
+            l_popup.setStatus(QString("Receiving: %1 characters, %2 tokens (thinking included)").arg(p_chars).arg(p_tokens));
+        });
+        connect(&l_backend, &M1Store::GeminiBackend::finished, &l_loop, [&](const QString& p_text, const M1Store::GeminiBackend::Usage&){
+            p_answer = p_text;
+            l_ok = true;
+            l_done = true;
+            l_loop.quit();
+        });
+        connect(&l_backend, &M1Store::GeminiBackend::failed, &l_loop, [&](const QString& p_err){
+            p_error = QString("Gemini request failed: %1").arg(p_err);
+            l_done = true;
+            l_loop.quit();
+        });
+        connect(&l_popup, &AIChatWaitPopup::cancelRequested, &l_backend, &M1Store::GeminiBackend::cancel);
+        l_popup.setStatus(QString("Asking Gemini about %1 [%2], waiting...").arg(p_name, p_key));
+        l_popup.popUp();
+        l_backend.generate(M1Store::GeminiBackend::settings().value("gemini/default_model", "gemini-4-carbon").toString(), "low",
+                           l_system, {{"user", l_prompt}});
+        // failed() may have been emitted synchronously (no API key, ...)
+        if(!l_done) l_loop.exec();
+        l_popup.hide();
+        qCDebug(g_cat_tmp_spotlight).noquote() << "Gemini person answer for" << p_key << ":" << (l_ok ? p_answer : p_error);
+        return l_ok;
+    }
+
     /// result of nameTermDialog()
     struct NameTermChoice{
         QString m_key;          ///< NMTMK
         QString m_category;     ///< lexicon category: "term" or the name @type ("place", "deity", ...)
         QString m_lang;         ///< @xml:lang ("" = none)
         QString m_rend;         ///< @rend ("" = none)
+        bool m_new_key = false;         ///< "New key" ticked (the key has no lexicon entry yet)
+        bool m_add_to_lexicon = true;   ///< "Add to Lexicon" ticked: a lexicon entry is created for a new key
     };
 
     /**
@@ -1073,7 +1332,8 @@ private:
      *
      * Keys are unique within the work (all lexicon categories together), not across works.
      * - "New key" ticked: a new key is typed; Create stays disabled while it is empty, not a valid xml:id or already a
-     *   key of the work. The type (names) gives the lexicon folder of the new entry
+     *   key of the work. The type (names) gives the lexicon folder of the new entry. "Add to Lexicon" (ticked by default):
+     *   create the lexicon entry of the new key; unticked, the key is only set on the <name>/<term> (no entry, no occurrence)
      * - "New key" not ticked: an existing key of the work is picked in a list (names: entries of the name-xxx folders,
      *   terms: entries of the terms folder) filtered by a search text (partial match on the key or on the entry label).
      *   The type of a name is then that of its entry (folder), shown but not editable
@@ -1103,6 +1363,12 @@ private:
 
         QCheckBox* l_new_key = new QCheckBox("New key", &l_dialog);
         l_form->addRow(l_new_key);
+        QCheckBox* l_add_lexicon = new QCheckBox("Add to Lexicon", &l_dialog);
+        l_add_lexicon->setChecked(true);
+        l_add_lexicon->setToolTip(l_is_name ?
+            "Create a lexicon entry for the new key.\nRulers, scholars and prophets: their Person node is described by Gemini." :
+            "Create a lexicon entry for the new key.");
+        l_form->addRow(l_add_lexicon);
         // new key
         QLineEdit* l_key_edit = new QLineEdit(&l_dialog);
         l_key_edit->setMinimumWidth(350);
@@ -1131,7 +1397,11 @@ private:
         if(l_is_name){
             l_type = new QComboBox(&l_dialog);
             for(const QString& l_cat : M1MidPlane::TEIInterface::lexiconCategoryList())
-                if(l_cat != "term") l_type->addItem(l_cat, l_cat);
+                if(l_cat != "term"){
+                    // same labels as the lexicon folders (see LexiconFolderInterp::inTreeDisplayText())
+                    const QString l_folder = M1MidPlane::TEIInterface::lexiconFolderLabelOf(l_cat);
+                    l_type->addItem(QString("%1 [%2]").arg(LexiconFolderInterp::categoryLabel(l_folder)).arg(l_folder), l_cat);
+                }
             l_form->addRow("Type:", l_type);
         }
         QComboBox* l_lang = new QComboBox(&l_dialog);
@@ -1155,6 +1425,7 @@ private:
             const bool l_new = l_new_key->isChecked();
             l_form->setRowVisible(l_key_edit, l_new);
             l_form->setRowVisible(l_key_status, l_new);
+            l_form->setRowVisible(l_add_lexicon, l_new);
             l_form->setRowVisible(l_search, !l_new);
             l_form->setRowVisible(l_list, !l_new);
             bool l_ok_enabled = false;
@@ -1205,6 +1476,8 @@ private:
         l_search->setFocus();
         if(l_dialog.exec() != QDialog::Accepted || !l_ok->isEnabled()) return false;
 
+        p_out.m_new_key = l_new_key->isChecked();
+        p_out.m_add_to_lexicon = !p_out.m_new_key || l_add_lexicon->isChecked();
         if(l_new_key->isChecked()){
             p_out.m_key = l_key_edit->text().trimmed();
             p_out.m_category = l_is_name ? l_type->currentData().toString() : QString("term");
@@ -1345,25 +1618,28 @@ private:
 
     void openNoteEditor(M1Env::ItemID p_note);
 
-    /// joined text of a container chunk, same rules as TEIStackLevel::appendText() in the importer
+    /**
+     * @brief joined text of a container chunk (label "[tag] text" of <name>, <term>, <q>, ... and of their lexicon entries)
+     *
+     * The children are joined exactly as they are displayed: each one preceded by its PCTLF (leading separator, except for
+     * the first one) and followed by its PCTRT (trailing punctuation), so that a word split between chunks ("marke" + "t")
+     * is joined without a space. Notes and block-level chunks contribute nothing but their PCTRT
+     */
     static QString joinedText(TEI_Container* p_container){
-        static const QString l_glued_punct = QStringLiteral(".,;:!?)]}»›’”");
         QString l_ret;
-        auto l_append = [&](const QString& p_text){
-            if(p_text.isEmpty()) return;
-            if(!l_ret.isEmpty() && !l_glued_punct.contains(p_text.at(0))) l_ret += " ";
-            l_ret += p_text;
-        };
         for(const auto& l_child : p_container->descendants()){
             TEI_ChunkInterp* l_chunk = dynamic_cast<TEI_ChunkInterp*>(l_child.get());
             if(l_chunk == nullptr) continue;
             const QString& l_tag = l_chunk->chunkTag();
-            if(l_tag == "note" || l_tag == "l" || l_tag == "lg" || l_tag == "head") {}
-            else if(l_chunk->descendants().empty()) l_append(QString(l_chunk->myself()->text()).trimmed());
-            else l_append(joinedText(l_chunk));
-            l_append(l_chunk->myself()->getField(M1Env::PCTRT_SIID));
+            const bool l_skipped = l_tag == "note" || l_chunk->isBlockLevel();
+            if(!l_skipped){
+                const QString l_text = l_chunk->descendants().empty() ? QString(l_chunk->myself()->text()) : joinedText(l_chunk);
+                if(!l_ret.isEmpty()) l_ret += l_chunk->myself()->getField(M1Env::PCTLF_SIID);
+                l_ret += l_text;
+            }
+            l_ret += l_chunk->myself()->getField(M1Env::PCTRT_SIID);
         }
-        return l_ret;
+        return l_ret.simplified();
     }
 
     /// document position of the first character of the chunk text containing p_pos
@@ -1697,10 +1973,11 @@ void M1MidPlane::TEI_DivInterp::buildTextDoc(TEI_DocBuilder& p_builder){
 }
 
 /** --------------------------------------------------------------- TEI_ChunkInterp ---------------------------------
- * @brief block-level chunks (head, lg, l, cit) get their own block(s), the others are inline runs of text
+ * @brief block-level chunks (head, lg, l, cit, title page lines) get their own block(s), the others are inline runs of text
  */
 bool M1MidPlane::TEI_ChunkInterp::isBlockLevel() const{
-    return m_chunk_tag == "head" || m_chunk_tag == "lg" || m_chunk_tag == "l" || m_chunk_tag == "cit";
+    return m_chunk_tag == "head" || m_chunk_tag == "lg" || m_chunk_tag == "l" || m_chunk_tag == "cit" ||
+           TEIInterface::titlePageTags().contains(m_chunk_tag);
 }
 
 void M1MidPlane::TEI_ChunkInterp::buildTextDoc(TEI_DocBuilder& p_builder){
@@ -1727,6 +2004,17 @@ void M1MidPlane::TEI_ChunkInterp::buildTextDoc(TEI_DocBuilder& p_builder){
             l_cf.setFontItalic(true);
         }
         else if(m_chunk_tag == "l") l_bf.setBottomMargin(0);
+        // title page lines: centered, <titlePart> main / sub in bold, other <titlePart>s in small capitals
+        else if(TEIInterface::titlePageTags().contains(m_chunk_tag)){
+            l_bf.setAlignment(Qt::AlignHCenter);
+            l_bf.setTopMargin(3);
+            l_bf.setBottomMargin(3);
+            if(m_chunk_tag == "titlePart"){
+                const QString l_type = m_myself->getField(M1Env::TEI_TYPE_ATTR_SIID);
+                if(l_type.isEmpty() || l_type == "main" || l_type == "sub") l_cf.setFontWeight(QFont::Bold);
+                else l_cf.setFontCapitalization(QFont::SmallCaps);
+            }
+        }
         // <cit>: indented like its <quote>, so that the <bibl> (in a continuation block of the <cit>,
         // top margin 0) sits right under the quote, which has no bottom margin there (PropInCit)
         else if(m_chunk_tag == "cit"){

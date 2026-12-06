@@ -181,6 +181,8 @@ extern M1Env::SpecialItemID AICHAT_COST_SIID;
 extern M1Env::SpecialItemID AICHAT_RAW_RESPONSE_SIID;
 // [AICLX] AI chat: ItemIDs (space-separated) of the context elements whose lexicon entries are exported
 extern M1Env::SpecialItemID AICHAT_LEXICON_ELEMENTS_SIID;
+// [AICDF] AI chat: text of the prompt area not sent yet (emptied when the prompt is sent)
+extern M1Env::SpecialItemID AICHAT_DRAFT_SIID;
 // [FSPTH] File pointer (FSFIL): absolute path of the file in the file system
 extern M1Env::SpecialItemID FILE_PATH_SIID;
 

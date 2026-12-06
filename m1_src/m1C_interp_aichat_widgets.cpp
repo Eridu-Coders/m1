@@ -274,6 +274,7 @@ M1MidPlane::AIChatPanel::AIChatPanel(AIChatInterp* p_interp, QWidget* p_parent) 
     connect(m_wait_popup, &AIChatWaitPopup::cancelRequested, this, [this](){if(m_interp != nullptr) m_interp->cancel();});
     connect(m_interp, &AIChatInterp::usageChanged, this, [this](){m_usage->setText(usageText());});
     connect(m_interp, &AIChatInterp::cycleImported, this, &AIChatPanel::cycleImported);
+    connect(m_interp, &AIChatInterp::draftChanged, this, &AIChatPanel::loadDraft);
     connect(m_interp, &AIChatInterp::tokensCounted, this, &AIChatPanel::tokensCounted);
     connect(m_interp, &AIChatInterp::modelsChanged, this, [this](){
         if(m_interp->state() != AIChatInterp::State::PreLaunch) return;
@@ -360,6 +361,17 @@ QWidget* M1MidPlane::AIChatPanel::buildOngoingPage(){
     m_prompt = new QPlainTextEdit(l_top);
     m_prompt->setPlaceholderText("Question (plain text, blank lines separate paragraphs)");
     l_top_layout->addWidget(m_prompt, 1);
+    // everything typed here goes to the AICDF field of the chat (see AIChatInterp::draft()), 1 s after the last keystroke
+    // (one transaction per pause, not per keystroke) or at once when the panel is hidden / released (see flushDraft())
+    m_draft_timer = new QTimer(this);
+    m_draft_timer->setSingleShot(true);
+    m_draft_timer->setInterval(1000);
+    connect(m_draft_timer, &QTimer::timeout, this, &AIChatPanel::flushDraft);
+    connect(m_prompt, &QPlainTextEdit::textChanged, this, [this](){
+        if(m_filling || m_interp == nullptr) return;
+        m_draft_pending = true;
+        m_draft_timer->start();
+    });
     QHBoxLayout* l_buttons = new QHBoxLayout();
     m_status = new QLabel(l_top);
     m_status->setWordWrap(true);
@@ -435,6 +447,7 @@ void M1MidPlane::AIChatPanel::rebuild(){
         m_status->clear();
         m_usage->setText(usageText());
         showLatestCycle(m_view);
+        loadDraft();
     }
     else if(l_state == AIChatInterp::State::Closed){
         m_stack->setCurrentIndex(2);
@@ -514,6 +527,7 @@ void M1MidPlane::AIChatPanel::saveInstructions(){
  */
 void M1MidPlane::AIChatPanel::hideEvent(QHideEvent* p_event){
     saveInstructions();
+    flushDraft();
     M1UI::EditPanel::hideEvent(p_event);
 }
 
@@ -574,16 +588,48 @@ void M1MidPlane::AIChatPanel::setBusyUi(bool p_busy){
     m_cancel->setVisible(p_busy);
 }
 
-/// [slot] "Submit Prompt": Gemini request (run by the Interp)
+/**
+ * @brief [slot] "Submit Prompt": Gemini request (run by the Interp). The prompt area (and the draft of the chat) is emptied
+ * now, the only moment it is; if the question gets no answer, the Interp gives it back (see AIChatInterp::questionNotAnswered())
+ */
 void M1MidPlane::AIChatPanel::submitPrompt(){
     const QString l_question = m_prompt->toPlainText().trimmed();
-    if(m_interp == nullptr || l_question.isEmpty()) return;
+    if(m_interp == nullptr || l_question.isEmpty() || m_interp->isBusy() || m_interp->state() != AIChatInterp::State::Ongoing) return;
+    // emptied before the request: a request failing at once (no API key, ...) gives the question back right away
+    m_prompt->clear();
+    flushDraft();
     m_interp->submit(l_question);
 }
 
-/// a new cycle is in the chat log: prompt cleared, cycle shown, trees rebuilt
+/**
+ * @brief The prompt area of this chat from its draft (when the panel is built or shown for this chat, or when the Interp
+ * gives back an unanswered question). The area is left as is if it already holds the draft (cursor kept)
+ */
+void M1MidPlane::AIChatPanel::loadDraft(){
+    if(m_interp == nullptr) return;
+    // what was typed last is the reference
+    flushDraft();
+    const QString l_draft = AIChatInterp::draft(chat());
+    if(m_prompt->toPlainText() == l_draft) return;
+    m_filling = true;
+    m_prompt->setPlainText(l_draft);
+    m_prompt->moveCursor(QTextCursor::End);
+    m_filling = false;
+}
+
+/**
+ * @brief Writes the prompt area to the draft field of the chat now, if a write is pending (m_draft_pending, see m_draft_timer)
+ */
+void M1MidPlane::AIChatPanel::flushDraft(){
+    // (not the timer's state: it is already stopped when its timeout calls this)
+    if(!m_draft_pending) return;
+    m_draft_pending = false;
+    if(m_draft_timer != nullptr) m_draft_timer->stop();
+    if(m_interp != nullptr) AIChatInterp::setDraft(chat(), m_prompt->toPlainText());
+}
+
+/// a new cycle is in the chat log: cycle shown, trees rebuilt (the prompt area is not touched: it was emptied when sent)
 void M1MidPlane::AIChatPanel::cycleImported(){
-    m_prompt->clear();
     m_usage->setText(usageText());
     showLatestCycle(m_view);
     emit graphChanged();

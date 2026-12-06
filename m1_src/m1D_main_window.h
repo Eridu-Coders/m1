@@ -17,6 +17,7 @@
 class QProgressBar;
 class QLabel;
 class QPlainTextEdit;
+class QHBoxLayout;
 
 namespace M1Store{ class Item_lv2; }
 
@@ -51,6 +52,7 @@ private:
     QWidget* m_warnings_widget = nullptr;           ///< warnings tab (nullptr when not shown, see addWarnings())
     QPlainTextEdit* m_warnings_text = nullptr;
     void acknowledgeWarnings();
+    void addTreeNavigation(QWidget* p_bar, QHBoxLayout* p_bar_layout, M1UI::TreeDisplay* p_tree);
 
     void closeEvent(QCloseEvent *event);
 public:

@@ -622,6 +622,46 @@ void M1MidPlane::AIChatInterp::closeChat(){
     m_myself->unsetType(l_state == State::Ongoing ? M1Env::AICHAT_ONGOING_SIID : M1Env::AICHAT_PRELAUNCH_SIID);
     m_myself->setType(M1Env::AICHAT_CLOSED_SIID);
     m_myself->setLMD2Now_lv1();
+    // no more prompts: the draft of the prompt area goes
+    setDraft(m_myself, QString());
+}
+
+/**
+ * @brief The text of the prompt area of a chat (unsent prompt), held by its AICDF field so that it survives anything
+ * (refresh, change of selected chat, restart). It is only emptied when the prompt is sent (see AIChatPanel::submitPrompt())
+ * and given back if that prompt gets no answer (questionNotAnswered())
+ * @param p_chat the chat (AICHT)
+ * @return the draft, "" if none
+ */
+QString M1MidPlane::AIChatInterp::draft(const M1Store::Item_lv2* p_chat){
+    if(p_chat == nullptr) return QString();
+    return p_chat->getField(M1Env::AICHAT_DRAFT_SIID);
+}
+
+/**
+ * @brief Stores the text of the prompt area of a chat in its AICDF field ("" --> the field is unlinked), in a transaction of
+ * its own (merged into the caller's if there is one). Nothing is written if the text is unchanged
+ * @param p_chat the chat (AICHT)
+ * @param p_text the text
+ */
+void M1MidPlane::AIChatInterp::setDraft(M1Store::Item_lv2* p_chat, const QString& p_text){
+    if(p_chat == nullptr || draft(p_chat) == p_text) return;
+    M1Store::Transaction l_archive_tx(QString("AI chat prompt draft: %1").arg(p_chat->text()));
+    if(p_text.isEmpty()){
+        // field edges are only unlinked, never deleted (recycled by the GC)
+        if(M1Store::Item_lv2* l_field = p_chat->getFieldEdge(M1Env::AICHAT_DRAFT_SIID)) l_field->unlinkEdge();
+    }
+    else p_chat->setFieldEdge(p_text, M1Env::AICHAT_DRAFT_SIID);
+}
+
+/**
+ * @brief The question sent got no answer (request failed or cancelled, answer discarded): it is given back to the prompt
+ * area, unless something new has been typed there meanwhile
+ */
+void M1MidPlane::AIChatInterp::questionNotAnswered(){
+    if(m_question.isEmpty() || !draft(m_myself).trimmed().isEmpty()) return;
+    setDraft(m_myself, m_question);
+    emit draftChanged();
 }
 
 /**
@@ -1038,6 +1078,7 @@ void M1MidPlane::AIChatInterp::onFinished(const QString& p_text, const M1Store::
     if(m_manual_retry && !AIChatDialogs::confirmImport(dialogParent(), l_answer)){
         setBusy(false);
         emit statusChanged("Answer discarded.");
+        questionNotAnswered();
         return;
     }
     QStringList l_errors;
@@ -1061,7 +1102,10 @@ void M1MidPlane::AIChatInterp::onFinished(const QString& p_text, const M1Store::
         m_manual_retry = true;
         send(requestTurns(m_question));
     }
-    else if(l_choice == AIChatDialogs::ManualChoice::Discard) emit statusChanged("Answer discarded.");
+    else if(l_choice == AIChatDialogs::ManualChoice::Discard){
+        emit statusChanged("Answer discarded.");
+        questionNotAnswered();
+    }
 }
 
 /**
@@ -1072,6 +1116,7 @@ void M1MidPlane::AIChatInterp::onFailed(const QString& p_error){
     emit waitingChanged(false);
     setBusy(false);
     emit statusChanged(QString("Request failed: %1").arg(p_error));
+    questionNotAnswered();
     if(p_error != "cancelled") QMessageBox::warning(dialogParent(), "AI Chat", QString("The request failed:\n%1").arg(p_error));
 }
 

@@ -1,4 +1,5 @@
 #include "m1C_interp.h"
+#include "m1C_tei_interface.h"
 #include "m1A_env.h"
 #include "m1B_graph_init.h"
 #include "m1B_lv2_iterators.h"
@@ -276,11 +277,28 @@ M1MidPlane::TEI_DivInterp* M1MidPlane::TEI_DivInterp::getOneIfMatch(M1Store::Ite
 M1MidPlane::TEI_DivInterp::TEI_DivInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::TEI_Container::TEI_Container(p_myself){}
 
 QString M1MidPlane::TEI_DivInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    // <front>, <back>, <titlePage>, ... (see TEIInterface::divLikeTags()): their label already starts with the tag
+    if(m_myself->getField(M1Env::TEI_TAG_NAME_SIID).length() > 0){
+        const QString l_heading = plainOfHtml(TEI_Container::get_heading());
+        return l_heading.trimmed().isEmpty() ? QString(m_myself->text()) :
+                   QString("%1: %2").arg(m_myself->text()).arg(M1Store::StorageStatic::maxLengthChop(l_heading, 50));
+    }
     return QString("<div> %1: %2")
         .arg(m_myself->text())
         .arg(M1Store::StorageStatic::maxLengthChop(plainOfHtml(TEI_Container::get_heading()), 50));
 }
 QString M1MidPlane::TEI_DivInterp::baseText(){
+    // <front>, <back>, <titlePage>, <docTitle>, <epigraph> (see TEIInterface::divLikeTags()): no heading line unless they have a <head>
+    const QString l_tag = m_myself->getField(M1Env::TEI_TAG_NAME_SIID);
+    if(l_tag.length() > 0){
+        const QString l_style = l_tag == "titlePage" ? QString(" style=\"text-align: center; margin: 1em 0 2.5em 0;\"") :
+                                l_tag == "epigraph" ? QString(" style=\"margin: 0 0 1.5em 40%; font-style: italic;\"") :
+                                (l_tag == "front" || l_tag == "back") ? QString(" style=\"margin-bottom: 2em;\"") : QString();
+        const QString l_heading = TEI_Container::get_heading();
+        return QString("<div%1>\n").arg(l_style) +
+               (plainOfHtml(l_heading).trimmed().isEmpty() ? QString() : QString("<p style=\"font-weight: bold\">%1</p>\n").arg(l_heading)) +
+               (descendants().empty() ? QString() : TEI_Container::baseText()) + "</div>\n";
+    }
     // a <div> with only a heading (e.g. just created from the tree display): TEI_Container::baseText() would
     // fall back on the heading again (centered) --> nothing after the bold heading
     // conversation questions: light blue bar on the left (same shape as the grey bar of the occurrence paragraphs)
@@ -364,6 +382,7 @@ QString M1MidPlane::TEI_ChunkInterp::inTreeDisplayText(const M1Store::Item_lv2* 
     else if(m_chunk_tag == "note") l_ret = QString("<note> %1").arg(l_base_text);
     else if(m_chunk_tag == "lg") l_ret = QString("<lg> %1").arg(l_base_text);
     else if(m_chunk_tag == "l") l_ret = QString("<l> %1").arg(l_base_text);
+    else if(TEIInterface::titlePageTags().contains(m_chunk_tag)) l_ret = QString("<%1> %2").arg(m_chunk_tag, l_base_text);
     else l_ret = l_base_text;
 
     return l_ret.replace(g_re_space, " ");
@@ -481,6 +500,19 @@ QString M1MidPlane::TEI_ChunkInterp::baseText(){
             QString("    </span>\n");
     }
     if(m_chunk_tag == "l") return TEI_Container::baseText() + "<br/>\n";
+    // title page lines: centered blocks; <titlePart> main (or untyped) / sub / other (super, desc, ...) in decreasing sizes
+    if(TEIInterface::titlePageTags().contains(m_chunk_tag)){
+        QString l_style = "text-align: center; margin: 0.4em 0;";
+        if(m_chunk_tag == "titlePart"){
+            const QString l_type = m_myself->getField(M1Env::TEI_TYPE_ATTR_SIID);
+            if(l_type.isEmpty() || l_type == "main") l_style += " font-size: 1.8em; font-weight: bold;";
+            else if(l_type == "sub") l_style += " font-size: 1.3em; font-weight: bold;";
+            else l_style += " font-size: 1.1em; font-variant: small-caps; letter-spacing: 0.05em;";
+        }
+        else if(m_chunk_tag == "docAuthor") l_style += " font-size: 1.2em;";
+        else if(m_chunk_tag == "byline") l_style += " margin-top: 1.2em;";
+        return QString("<div style=\"%1\">%2</div>\n").arg(l_style, TEI_Container::baseText());
+    }
     if(m_chunk_tag == "lg") return QString("<div style=\"padding-left: 2em; font-style: italic; margin-bottom: 1em;\">\n%1</div>\n").arg(TEI_Container::baseText());
     else return TEI_Container::baseText();
 }

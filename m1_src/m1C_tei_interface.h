@@ -350,11 +350,31 @@ public:
         QString m_label;            ///< entry label ("[name/place] Babylon")
     };
     static const QStringList& lexiconCategoryList(){return lexiconCategories();}
+    /// front/back matter and title page containers: imported as <div>s (TEXT_DIV) whose TETAG field holds the tag
+    static const QSet<QString>& divLikeTags(){
+        static const QSet<QString> ls_tags{"front", "back", "titlePage", "docTitle", "epigraph"};
+        return ls_tags;
+    }
+    /// title page lines: block-level chunks (like <head>), holding inline sub-chunks
+    static const QSet<QString>& titlePageTags(){
+        static const QSet<QString> ls_tags{"titlePart", "byline", "docAuthor", "docDate", "docEdition", "docImprint"};
+        return ls_tags;
+    }
     static QString lexiconFolderLabelOf(const QString& p_category){return lexiconFolderLabel(p_category);}
     static M1Store::Item_lv2* workOf(M1Store::Item_lv2* p_node);
     static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);
     static M1Store::Item_lv2* addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
-                                                   const QString& p_category, const QString& p_lang, const QString& p_text);
+                                                   const QString& p_category, const QString& p_lang, const QString& p_text,
+                                                   M1Store::Item_lv2* p_person = nullptr);
+    /// lexicon categories whose entries own a Person node when created from the editor (see addLexiconOccurrence())
+    static bool isPersonCategory(const QString& p_category){
+        return p_category == "ruler" || p_category == "scholar" || p_category == "prophet";
+    }
+    static M1Store::Item_lv2* existingPerson(const QString& p_key);
+    /// editor: label of a lexicon entry after one of its occurrences changed (see updateLexiconLabel(): only if the text is longer, never for persons)
+    static void updateEntryLabel(M1Store::Item_lv2* p_entry, const QString& p_text){updateLexiconLabel(p_entry, p_text);}
+    static bool parsePersonTei(const QString& p_key, const QString& p_person_xml, PersonTEI& p_person, QString& p_error);
+    static M1Store::Item_lv2* createPerson(const QString& p_key, const PersonTEI& p_person);
     // static void loadTei2(const QString& p_file_path);
     // static void loadTei3(const QString& p_file_path);
 };

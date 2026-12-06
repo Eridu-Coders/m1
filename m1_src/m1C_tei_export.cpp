@@ -185,6 +185,11 @@ QString M1MidPlane::TEIExport::element(const M1Store::Item_lv2* p_node, const in
         return QString("<figure><graphic url=\"%1\"%2/>%3</figure>").arg(l_url.toHtmlEscaped(), attributes(p_node), content(p_node, p_indent));
     }
 
+    // <front>, <back>, <titlePage>, <docTitle>, <epigraph>: <div> nodes holding their tag (see TEIInterface::divLikeTags())
+    if(p_node->isOfType(M1Env::TEXT_DIV_SIID)){
+        const QString l_div_tag = p_node->getField(M1Env::TEI_TAG_NAME_SIID);
+        if(l_div_tag.length() > 0) return QString("<%1%2>%3</%1>").arg(l_div_tag, attributes(p_node), content(p_node, p_indent));
+    }
     const char* l_tag = p_node->isOfType(M1Env::TEXT_DIV_SIID) ? "div" :
                         p_node->isOfType(M1Env::TEXT_PARA_SIID) ? "p" :
                         p_node->isOfType(M1Env::TEXT_QUOTE_SIID) ? "quote" :
@@ -207,6 +212,25 @@ QString M1MidPlane::TEIExport::textBody(const M1Store::Item_lv2* p_text, const i
     for(const M1Store::Item_lv2* l_child : children(p_text))
         l_ret += l_indent + element(l_child, p_indent) + "\n";
     return l_ret;
+}
+
+/**
+ * @brief Exports the content of the <text> element of a text (TEXT_): its <front> (if any), its <body> holding the other
+ * top-level nodes, then its <back> (if any)
+ * @param p_text the text
+ * @param p_indent indentation level of <front>, <body> and <back>
+ * @return the content of <text>
+ */
+QString M1MidPlane::TEIExport::textContent(const M1Store::Item_lv2* p_text, const int p_indent){
+    const QString l_indent = QString("  ").repeated(p_indent);
+    QString l_front, l_body, l_back;
+    for(const M1Store::Item_lv2* l_child : children(p_text)){
+        const QString l_tag = l_child->isOfType(M1Env::TEXT_DIV_SIID) ? l_child->getField(M1Env::TEI_TAG_NAME_SIID) : QString();
+        if(l_tag == "front") l_front += l_indent + element(l_child, p_indent) + "\n";
+        else if(l_tag == "back") l_back += l_indent + element(l_child, p_indent) + "\n";
+        else l_body += l_indent + "  " + element(l_child, p_indent + 1) + "\n";
+    }
+    return l_front + l_indent + "<body>\n" + l_body + l_indent + "</body>\n" + l_back;
 }
 
 
@@ -469,12 +493,10 @@ QString M1MidPlane::TEIExport::textFile(M1Store::Item_lv2* p_text, QStringList& 
                    "      </sourceDesc>\n"
                    "    </fileDesc>\n"
                    "  </teiHeader>\n"
-                   "  <text>\n"
-                   "    <body>\n%4"
-                   "    </body>\n"
+                   "  <text>\n%4"
                    "  </text>\n"
                    "</TEI>\n")
-        .arg(l_titles, monogr(l_work, 4), headerLists(textEntries(p_text), 4), textBody(p_text, 3));
+        .arg(l_titles, monogr(l_work, 4), headerLists(textEntries(p_text), 4), textContent(p_text, 2));
 }
 
 /**

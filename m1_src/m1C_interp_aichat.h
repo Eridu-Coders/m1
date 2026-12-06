@@ -103,6 +103,9 @@ public:
     void countTokens();
     QString tokenCountText(const qint64 p_tokens) const;
     static QString cacheShare(const qint64 p_prompt, const qint64 p_cached);
+    // prompt drafts: text of the prompt area of each chat, in its AICDF field (see draft())
+    static QString draft(const M1Store::Item_lv2* p_chat);
+    static void setDraft(M1Store::Item_lv2* p_chat, const QString& p_text);
 
     // context (snapshot in the AICCN field)
     int refreshContext(QStringList& p_warnings);
@@ -128,6 +131,8 @@ signals:
     void usageChanged();
     /// a new cycle has been imported into the chat log
     void cycleImported();
+    /// the draft of the prompt area was changed by the Interp (unanswered question given back, see questionNotAnswered())
+    void draftChanged();
     /// the model list of the API has arrived (see models())
     void modelsChanged();
     /// result of countTokens(): prompt tokens of the next request (-1 on failure, with the reason in p_error)
@@ -141,6 +146,7 @@ private:
     M1Store::GeminiBackend* m_backend = nullptr;    ///< created on first use
     bool m_busy = false;                            ///< see isBusy()
     QString m_question;                             ///< question of the cycle in progress
+    void questionNotAnswered();
     bool m_repair_sent = false;                     ///< the automatic repair request has been sent for this question
     bool m_manual_retry = false;                    ///< the question was resent by hand --> the answer must be accepted
     M1Store::GeminiBackend::Usage m_last_usage;     ///< usage of the last request
