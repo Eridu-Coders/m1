@@ -71,6 +71,12 @@ public:
     virtual bool doubleClicked();
     virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);
 
+    /// size above which a text file is not sent to an AI chat (see textContent())
+    static constexpr qint64 MAX_CONTEXT_BYTES = 2 * 1024 * 1024;
+    static bool isFile(const M1Store::Item_lv2* p_item);
+    static QString filePath(const M1Store::Item_lv2* p_item);
+    static bool textContent(const QString& p_path, QString& p_text, QString& p_error);
+
     QString path() const;
     bool openFile(QString* p_error = nullptr);
 };

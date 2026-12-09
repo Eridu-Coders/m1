@@ -3,6 +3,7 @@
 #include "m1C_tei_interface.h"
 #include "m1C_tei_export.h"
 #include "m1C_tei_actions.h"
+#include "m1C_interp_files.h"
 #include "m1B_lv2_item.h"
 #include "m1B_lv2_iterators.h"
 #include "m1B_graph_init.h"
@@ -1233,7 +1234,9 @@ void M1MidPlane::AIChatContextFolderInterp::setLexiconElement(const Item_lv2* p_
  * @brief One context element as TEI (content of its <div type="context">), recursively
  *
  * Work: its texts (one <div type="text"> each, with the text title as <head>). Text: its body. TEI body node: itself.
- * Previous AI chat: the cycles of its chat log only. Other vertex (folder, ...): its OWNS children, recursively.
+ * Previous AI chat: the cycles of its chat log only. Text file pointer (FSFIL): the content of the file, verbatim, in a
+ * <div type="file"> (see FileInterp::textContent(); non-text files are skipped with a warning). Other vertex (folder, ...):
+ * its OWNS children, recursively.
  * Every item is exported once at most (p_visited), which also stops cycles in the graph.
  * @param p_item the element
  * @param p_indent indentation level
@@ -1264,6 +1267,18 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(const Item_lv2*
         if(l_cycles.isEmpty()) return QString();
         return QString("%1<div type=\"chat\">\n%1  <head>AI chat: %2</head>\n%3%1</div>\n")
             .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_cycles);
+    }
+
+    // file pointer: the content of the file, read now (CDATA, so that the file reads exactly as it is)
+    if(FileInterp::isFile(p_item)){
+        QString l_text, l_error;
+        if(!FileInterp::textContent(FileInterp::filePath(p_item), l_text, l_error)){
+            p_warnings.append(QString("file \"%1\" not sent: %2").arg(p_item->text(), l_error));
+            return QString();
+        }
+        l_text.replace("]]>", "]]]]><![CDATA[>");     // a CDATA section cannot contain its own end marker
+        return QString("%1<div type=\"file\">\n%1  <head>%2</head>\n%1  <ab><![CDATA[%3]]></ab>\n%1</div>\n")
+            .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_text);
     }
 
     // Work (its texts) or any other vertex (its owned items, recursively)

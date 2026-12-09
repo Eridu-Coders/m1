@@ -104,7 +104,7 @@ private:
  * @brief "AI Chat" panel (edit widget of an AI chat, see AIChatInterp::get_edit_widget()); its page depends on the state of the chat
  *
  * - Pre-launch: system instructions, context elements with their Lexicon tick-boxes, warnings, model, thinking level,
- *   example cycle, "Start Chat".
+ *   example cycle, first prompt (optional, sent as soon as the chat is started), "Start Chat".
  * - Ongoing: prompt + "Submit Prompt" (top) / latest cycle (bottom) in an adjustable 25/75 splitter, token usage,
  *   "Refresh Context", "Close Chat". While an answer is awaited the rest of the window is locked (busyChanged()) and
  *   only "Cancel" is available.
@@ -135,8 +135,9 @@ private:
     void saveField(const QString& p_value, unsigned short p_field_siid, const QString& p_what);
     void showLatestCycle(QWebEngineView* p_view);
     void loadDraft();
+    QPlainTextEdit* draftArea() const;
     QTimer* m_draft_timer = nullptr;        ///< draft written to the graph 1 s after the last keystroke (see flushDraft())
-    bool m_draft_pending = false;           ///< the prompt area differs from the draft field (not written yet)
+    bool m_draft_pending = false;           ///< the prompt area (see draftArea()) differs from the draft field (not written yet)
     QString usageText() const;
     void setBusyUi(bool p_busy);
     void startChat();
@@ -154,6 +155,7 @@ private:
     QStackedWidget* m_stack;
     // pre-launch
     QPlainTextEdit* m_instructions;
+    QPlainTextEdit* m_first_prompt;         ///< first prompt (same draft as m_prompt, see draftArea())
     AIChatContextWidget* m_context;
     QLabel* m_warnings;
     QComboBox* m_model;

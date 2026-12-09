@@ -163,7 +163,7 @@ private:
 /**
  * @brief Interp of the context folder of an AI chat (AICFL): the documents the conversation is about
  *
- * Its elements are the targets of its OWNS edges: Works, texts, TEI nodes, previous AI chats, other folders. They are
+ * Its elements are the targets of its OWNS edges: Works, texts, TEI nodes, previous AI chats, text files (FSFIL), other folders. They are
  * exported as one TEI document (see buildContext()), followed by the lexicon entries of the elements whose Lexicon box is
  * ticked (AICLX field of the chat, see lexiconElements()).
  *

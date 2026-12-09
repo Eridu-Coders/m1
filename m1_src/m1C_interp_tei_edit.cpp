@@ -2134,13 +2134,17 @@ void M1MidPlane::TEI_QuoteInterp::buildTextDoc(TEI_DocBuilder& p_builder){
 }
 
 /** --------------------------------------------------------------- TEI_EgInterp ---------------------------------
- * @brief indented block like a paragraph-level <quote>, upright (proportional font), line breaks kept as soft breaks
+ * @brief indented block like a paragraph-level <quote>, upright, in a fixed-width font (as an inline <code>), line breaks
+ * kept as soft breaks
  */
 void M1MidPlane::TEI_EgInterp::buildTextDoc(TEI_DocBuilder& p_builder){
     QTextBlockFormat l_bf;
     l_bf.setLeftMargin(30);
     l_bf.setBottomMargin(6);
-    p_builder.beginBlockOwner(m_myself, l_bf, QTextCharFormat());
+    QTextCharFormat l_cf;
+    l_cf.setFontFamilies(QStringList{"monospace"});
+    l_cf.setFontFixedPitch(true);
+    p_builder.beginBlockOwner(m_myself, l_bf, l_cf);
     p_builder.beginPreserveLines();
     p_builder.buildContent(this);
     p_builder.endPreserveLines();

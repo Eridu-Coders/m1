@@ -256,6 +256,11 @@ M1MidPlane::AIChatPanel::AIChatPanel(AIChatInterp* p_interp, QWidget* p_parent) 
     l_layout->setContentsMargins(0, 0, 0, 0);
     m_stack = new QStackedWidget(this);
     l_layout->addWidget(m_stack);
+    // draft of the prompt areas (pre-launch first prompt / ongoing prompt) written 1 s after the last keystroke (see flushDraft())
+    m_draft_timer = new QTimer(this);
+    m_draft_timer->setSingleShot(true);
+    m_draft_timer->setInterval(1000);
+    connect(m_draft_timer, &QTimer::timeout, this, &AIChatPanel::flushDraft);
     m_stack->addWidget(buildPreLaunchPage());
     m_stack->addWidget(buildOngoingPage());
     m_stack->addWidget(buildClosedPage());
@@ -322,6 +327,11 @@ QWidget* M1MidPlane::AIChatPanel::buildPreLaunchPage(){
     l_form->addRow("Example cycle:", m_example);
     l_layout->addLayout(l_form);
 
+    l_layout->addWidget(new QLabel("<b>First prompt</b> (optional: sent as soon as the chat is started)", l_page));
+    m_first_prompt = new QPlainTextEdit(l_page);
+    m_first_prompt->setPlaceholderText("Question (plain text, blank lines separate paragraphs)");
+    l_layout->addWidget(m_first_prompt, 2);
+
     m_token_count = new QLabel(l_page);
     m_token_count->setWordWrap(true);
     l_layout->addWidget(m_token_count);
@@ -335,6 +345,12 @@ QWidget* M1MidPlane::AIChatPanel::buildPreLaunchPage(){
     l_buttons->addWidget(l_start);
     l_layout->addLayout(l_buttons);
 
+    // the first prompt is the draft of the chat (AICDF field), like the prompt area of the ongoing page
+    connect(m_first_prompt, &QPlainTextEdit::textChanged, this, [this](){
+        if(m_filling || m_interp == nullptr) return;
+        m_draft_pending = true;
+        m_draft_timer->start();
+    });
     connect(l_reset, &QPushButton::clicked, this, [this](){m_instructions->setPlainText(AIChatInterp::defaultInstructions());});
     connect(m_model, &QComboBox::activated, this, [this](){
         saveField(m_model->currentText(), M1Env::AICHAT_MODEL_SIID, "model");
@@ -363,10 +379,6 @@ QWidget* M1MidPlane::AIChatPanel::buildOngoingPage(){
     l_top_layout->addWidget(m_prompt, 1);
     // everything typed here goes to the AICDF field of the chat (see AIChatInterp::draft()), 1 s after the last keystroke
     // (one transaction per pause, not per keystroke) or at once when the panel is hidden / released (see flushDraft())
-    m_draft_timer = new QTimer(this);
-    m_draft_timer->setSingleShot(true);
-    m_draft_timer->setInterval(1000);
-    connect(m_draft_timer, &QTimer::timeout, this, &AIChatPanel::flushDraft);
     connect(m_prompt, &QPlainTextEdit::textChanged, this, [this](){
         if(m_filling || m_interp == nullptr) return;
         m_draft_pending = true;
@@ -438,6 +450,7 @@ void M1MidPlane::AIChatPanel::rebuild(){
         m_instructions->setPlainText(l_chat->getField(M1Env::AICHAT_INSTRUCTIONS_SIID));
         m_filling = false;
         fillPreLaunch();
+        loadDraft();
     }
     else if(l_state == AIChatInterp::State::Ongoing){
         m_stack->setCurrentIndex(1);
@@ -531,16 +544,22 @@ void M1MidPlane::AIChatPanel::hideEvent(QHideEvent* p_event){
     M1UI::EditPanel::hideEvent(p_event);
 }
 
-/// [slot] "Start Chat": settings saved, pre-launch --> ongoing (context snapshot taken)
+/**
+ * @brief [slot] "Start Chat": settings saved, pre-launch --> ongoing (context snapshot taken). If a first prompt was typed,
+ * it is now in the prompt area of the ongoing page (same draft) and is submitted at once
+ */
 void M1MidPlane::AIChatPanel::startChat(){
     if(m_interp == nullptr) return;
     saveInstructions();
+    // first prompt written to the draft while the pre-launch page is still the current one (see draftArea())
+    flushDraft();
     {
         M1Store::Transaction l_archive_tx(QString("Start AI chat %1").arg(chat()->text()));
         m_interp->startChat();
     }
     rebuild();
     emit graphChanged();
+    if(m_interp->state() == AIChatInterp::State::Ongoing && !m_prompt->toPlainText().trimmed().isEmpty()) submitPrompt();
 }
 
 /// usage totals of the chat (+ last request)
@@ -610,11 +629,17 @@ void M1MidPlane::AIChatPanel::loadDraft(){
     // what was typed last is the reference
     flushDraft();
     const QString l_draft = AIChatInterp::draft(chat());
-    if(m_prompt->toPlainText() == l_draft) return;
+    QPlainTextEdit* l_area = draftArea();
+    if(l_area->toPlainText() == l_draft) return;
     m_filling = true;
-    m_prompt->setPlainText(l_draft);
-    m_prompt->moveCursor(QTextCursor::End);
+    l_area->setPlainText(l_draft);
+    l_area->moveCursor(QTextCursor::End);
     m_filling = false;
+}
+
+/// the prompt area of the current page, holding the draft of the chat: first prompt (pre-launch) or prompt (ongoing)
+QPlainTextEdit* M1MidPlane::AIChatPanel::draftArea() const{
+    return m_stack->currentIndex() == 0 ? m_first_prompt : m_prompt;
 }
 
 /**
@@ -625,7 +650,7 @@ void M1MidPlane::AIChatPanel::flushDraft(){
     if(!m_draft_pending) return;
     m_draft_pending = false;
     if(m_draft_timer != nullptr) m_draft_timer->stop();
-    if(m_interp != nullptr) AIChatInterp::setDraft(chat(), m_prompt->toPlainText());
+    if(m_interp != nullptr) AIChatInterp::setDraft(chat(), draftArea()->toPlainText());
 }
 
 /// a new cycle is in the chat log: cycle shown, trees rebuilt (the prompt area is not touched: it was emptied when sent)

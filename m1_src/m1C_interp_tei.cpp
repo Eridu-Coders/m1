@@ -686,7 +686,8 @@ QString M1MidPlane::TEI_EgInterp::getHtmlVirtual(){
     return this->baseText();
 }
 QString M1MidPlane::TEI_EgInterp::baseText(){
-    return "<p style=\"padding-left: 2em; white-space: pre-wrap;\">" + TEI_Container::baseText() + "</p>\n";
+    // preformatted (code, ...): fixed-width font, line breaks and indentation kept
+    return "<p style=\"padding-left: 2em; white-space: pre-wrap; font-family: monospace;\">" + TEI_Container::baseText() + "</p>\n";
 }
 
 /** --------------------------------------------------------------- TEI_ListInterp ---------------------------------

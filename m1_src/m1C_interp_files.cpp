@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QWebEngineView>
 #include <QWebEngineSettings>
+#include <QStringDecoder>
 
 Q_LOGGING_CATEGORY(g_cat_interp_files, "interp.files")
 
@@ -270,7 +271,55 @@ QWidget* M1MidPlane::FileInterp::get_edit_widget(){
 
 /// absolute path of the file (FSPTH field)
 QString M1MidPlane::FileInterp::path() const{
-    return m_myself->getField(M1Env::FILE_PATH_SIID);
+    return filePath(m_myself);
+}
+
+/// true if the item is a file pointer (FSFIL vertex)
+bool M1MidPlane::FileInterp::isFile(const M1Store::Item_lv2* p_item){
+    return p_item != nullptr && p_item->isFullVertex() && p_item->isOfType(M1Env::FILE_SIID);
+}
+
+/// absolute path of the file a file pointer (FSFIL vertex) points to (FSPTH field)
+QString M1MidPlane::FileInterp::filePath(const M1Store::Item_lv2* p_item){
+    return p_item->getField(M1Env::FILE_PATH_SIID);
+}
+
+/**
+ * @brief Reads a text file, e.g. to send it to an AI chat as part of its context
+ *
+ * A file is text if its MIME type inherits text/plain or, when the OS does not know its type (e.g. Ink scripts, .ink),
+ * if its content is valid UTF-8 without NUL characters. HTML/XML files count as text too.
+ * @param p_path the file
+ * @param p_text receives the content (UTF-8 decoded, line ends normalized to \n)
+ * @param p_error receives the reason of a failure
+ * @return true if read
+ */
+bool M1MidPlane::FileInterp::textContent(const QString& p_path, QString& p_text, QString& p_error){
+    const QFileInfo l_info(p_path);
+    if(!l_info.isFile()){ p_error = QString("file not found: %1").arg(p_path); return false; }
+    if(l_info.size() > MAX_CONTEXT_BYTES){
+        p_error = QString("file too large (%1 bytes, max. %2): %3").arg(l_info.size()).arg(MAX_CONTEXT_BYTES).arg(p_path);
+        return false;
+    }
+    const QMimeType l_mime = QMimeDatabase().mimeTypeForFile(l_info);
+    const bool l_known_text = l_mime.inherits("text/plain");
+    if(!l_known_text && !l_mime.isDefault() && !l_mime.inherits("application/octet-stream")){
+        p_error = QString("not a text file (%1): %2").arg(l_mime.name(), p_path);
+        return false;
+    }
+    QFile l_file(p_path);
+    if(!l_file.open(QIODevice::ReadOnly)){ p_error = QString("cannot read %1: %2").arg(p_path, l_file.errorString()); return false; }
+    const QByteArray l_bytes = l_file.readAll();
+    QStringDecoder l_decoder(QStringDecoder::Utf8);
+    QString l_text = l_decoder.decode(l_bytes);
+    if(l_decoder.hasError() || l_bytes.contains('\0')){
+        p_error = QString("not a UTF-8 text file: %1").arg(p_path);
+        return false;
+    }
+    if(l_text.startsWith(QChar(0xFEFF))) l_text.remove(0, 1);      // BOM
+    l_text.replace("\r\n", "\n");
+    p_text = l_text;
+    return true;
 }
 
 /// icon of the file type, as per the OS
