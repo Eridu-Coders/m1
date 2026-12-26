@@ -149,6 +149,20 @@ extern M1Env::SpecialItemID PERS_REGNAL_SIID;
 extern M1Env::SpecialItemID PERS_GENERATIONAL_SIID;
 // [PERAL] Person alias(es) / pseudonym(s)
 extern M1Env::SpecialItemID PERS_ALIAS_SIID;
+// [ORGRL] Organization role(s) (TEI <org> @role)
+extern M1Env::SpecialItemID ORG_ROLE_SIID;
+// [ORGDS] Organization description (TEI <org>/<desc>)
+extern M1Env::SpecialItemID ORG_DESC_SIID;
+// [ORGFD] Organization foundation date, free text (TEI <event type="founding">)
+extern M1Env::SpecialItemID ORG_FOUNDED_SIID;
+// [ORGDD] Organization dissolution date, free text (TEI <event type="dissolution">)
+extern M1Env::SpecialItemID ORG_DISSOLVED_SIID;
+// [ORGLC] Organization location (TEI <org>/<location>)
+extern M1Env::SpecialItemID ORG_LOCATION_SIID;
+// [ORGID] Organization identifier, "TYPE: value" or "value" (TEI <org>/<idno>)
+extern M1Env::SpecialItemID ORG_IDNO_SIID;
+// [ORGNT] Organization note (TEI <org>/<note>)
+extern M1Env::SpecialItemID ORG_NOTE_SIID;
 // [MSGLK] Phone number messaging app links (W/T/S/V)
 extern M1Env::SpecialItemID PHONE_MSG_LINKS_SIID;
 // [PHNCC] Phone number country code
@@ -557,7 +571,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 2;
+    const unsigned int GRAPH_LATEST_VERSION = 3;
 
     class GraphInit{
         public:
@@ -565,6 +579,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
             static void dbg_dump_pseudo_constants();
             static void init_base();
             static void v_01_to_02();
+            static void v_02_to_03();
             static void upgrade_step(unsigned int p_from_version);
             static int refresh_icon_paths();
             static void data_migration_step(unsigned int p_to_version);

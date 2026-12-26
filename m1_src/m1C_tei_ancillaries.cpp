@@ -46,6 +46,13 @@ bool M1MidPlane::TEIInterface::cm_lexicon_only = false;
 M1Store::Item_lv2* M1MidPlane::TEIInterface::cm_append_root = nullptr;
 QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_append_entries;
 QStringList M1MidPlane::TEIInterface::cm_pending_work_authors;
+QList<std::pair<QString, QString>> M1MidPlane::TEIInterface::cm_pending_text_authors;
+QList<M1MidPlane::OrgTEI> M1MidPlane::TEIInterface::cm_list_org;
+QMap<QString, int> M1MidPlane::TEIInterface::cm_org_index;
+QSet<int> M1MidPlane::TEIInterface::cm_org_done;
+QSet<QString> M1MidPlane::TEIInterface::cm_org_entry_done;
+QMap<QString, M1Store::Item_lv2*> M1MidPlane::TEIInterface::cm_org_by_key;
+bool M1MidPlane::TEIInterface::cm_org_cache_loaded = false;
 QStringList M1MidPlane::TEIInterface::cm_errors;
 QStringList M1MidPlane::TEIInterface::cm_warnings;
 std::function<void(double)> M1MidPlane::TEIInterface::cm_progress_callback;
@@ -849,16 +856,19 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonForAuthor(const QString& p
  * On return, the reader is positioned on the </monogr> end tag.
  *
  * @param p_reader the XML reader
- * @param p_title [out] work title (<title> text)
+ * @param p_title [out] work title (text of the first <title>)
+ * @param p_subtitle [out] work subtitle (text of the <title type="sub">, "" if none)
  * @param p_key [out] @xml:id of the <title> ("" if none)
  * @param p_authors [out] (key, text) of each <author> (key = @xml:id or @ref without '#')
  */
-void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_key, QList<std::pair<QString, QString>>& p_authors){
+void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_subtitle, QString& p_key, QList<std::pair<QString, QString>>& p_authors){
     while(p_reader.readNextStartElement()){
         if(p_reader.name() == QString("title") && p_title.length() == 0){
             p_key = p_reader.attributes().value("xml:id").toString().trimmed();
             p_title = p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
         }
+        else if(p_reader.name() == QString("title") && p_reader.attributes().value("type") == QString("sub"))
+            p_subtitle = p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
         else if(p_reader.name() == QString("author")){
             QString l_key = p_reader.attributes().value("xml:id").toString().trimmed();
             if(l_key.length() == 0){
@@ -882,11 +892,12 @@ void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p
  *
  * @param p_text the text root node
  * @param p_title work title
+ * @param p_subtitle work subtitle ("" if none), used if the work is created: TXTST node owned by the work
  * @param p_key @xml:id of the <monogr>/<title>
  * @param p_authors (key, text) of the <monogr>/<author> elements
  * @return the work node (nullptr if no title)
  */
-M1Store::Item_lv2* M1MidPlane::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
+M1Store::Item_lv2* M1MidPlane::TEIInterface::linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_subtitle, const QString& p_key,
                                                          const QList<std::pair<QString, QString>>& p_authors){
     if(p_title.length() == 0 || p_text == nullptr) return nullptr;
 
@@ -895,9 +906,16 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::linkTextToWork(M1Store::Item_lv2* p
         l_work = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_title.toUtf8().constData());
         l_work->setType(M1Env::WORKS_SIID);
         if(p_key.length() > 0) l_work->setFieldEdge(p_key, M1Env::TEI_XMLID_ATTR_SIID);
+        // same structure as TEIActions::createWork()
+        if(p_subtitle.length() > 0){
+            M1Store::Item_lv2* l_sub = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_subtitle);
+            l_sub->setType(M1Env::SUBTITLE_SIID);
+            l_work->linkTo(l_sub, M1Env::OWNS_SIID, M1Store::InsertionPoint::below_auto, M1Store::InsertionPoint::at_top);
+        }
         for(const auto& l_author : p_authors){
             M1Store::Item_lv2* l_person = getPersonForAuthor(l_author.first);
-            if(l_person != nullptr)
+            // once an author is pending, the next ones are as well: their order is kept
+            if(l_person != nullptr && cm_pending_work_authors.isEmpty())
                 l_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
             // Person created later by the body of this file, if at all (see the end of loadTeiInternal())
             else if(l_author.first.length() > 0) cm_pending_work_authors.append(l_author.first);
@@ -1060,12 +1078,227 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonFromKey(const QString& p_k
 }
 
 /**
+ * @brief Read an <org> (reader positioned on its start tag), nested <org>s included (directly in it or in a <listOrg>)
+ *
+ * <orgName> --> names (the first one is the main name), @type --> TETYP, @role --> ORGRL, <desc> / <p> --> ORGDS,
+ * <event type="founding"> --> ORGFD, <event type="dissolution"> --> ORGDD (text of the event, or its dates, see
+ * readPersonDate()), <location>, <placeName>, <settlement>, <region>, <country>, <address> --> ORGLC, <idno> --> ORGID
+ * ("@type: value"), <note> --> ORGNT. The other elements are ignored. On return, the reader is on the </org> end tag.
+ *
+ * @param p_reader the XML reader
+ * @return the organization
+ */
+M1MidPlane::OrgTEI M1MidPlane::TEIInterface::readOrg(QXmlStreamReader& p_reader){
+    static const QSet<QString> ls_place_tags{"location", "placeName", "settlement", "region", "country", "address"};
+    OrgTEI l_org;
+    l_org.m_key = p_reader.attributes().value("xml:id").toString().trimmed();
+    // field --> texts, joined below
+    QMap<M1Env::SpecialItemID, QStringList> l_parts;
+    l_parts[M1Env::TEI_TYPE_ATTR_SIID].append(p_reader.attributes().value("type").toString().simplified());
+    l_parts[M1Env::ORG_ROLE_SIID].append(p_reader.attributes().value("role").toString().simplified());
+    auto l_text = [&p_reader](){return p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified();};
+    while(p_reader.readNextStartElement()){
+        const QString l_tag = p_reader.name().toString();
+        const QString l_type = p_reader.attributes().value("type").toString().trimmed();
+        if(l_tag == "orgName"){
+            OrgNameTEI l_name;
+            l_name.m_type = l_type;
+            l_name.m_lang = p_reader.attributes().value("xml:lang").toString().trimmed();
+            l_name.m_name = l_text();
+            if(l_name.m_name.length() > 0) l_org.m_names.append(l_name);
+        }
+        else if(l_tag == "desc" || l_tag == "p") l_parts[M1Env::ORG_DESC_SIID].append(l_text());
+        else if(l_tag == "event" && l_type == "founding") l_parts[M1Env::ORG_FOUNDED_SIID].append(readPersonDate(p_reader));
+        else if(l_tag == "event" && l_type == "dissolution") l_parts[M1Env::ORG_DISSOLVED_SIID].append(readPersonDate(p_reader));
+        else if(ls_place_tags.contains(l_tag)) l_parts[M1Env::ORG_LOCATION_SIID].append(l_text());
+        else if(l_tag == "idno"){
+            const QString l_value = l_text();
+            if(l_value.length() > 0) l_parts[M1Env::ORG_IDNO_SIID].append(l_type.isEmpty() ? l_value : QString("%1: %2").arg(l_type, l_value));
+        }
+        else if(l_tag == "note") l_parts[M1Env::ORG_NOTE_SIID].append(l_text());
+        else if(l_tag == "org") l_org.m_sub_orgs.append(readOrg(p_reader));
+        else if(l_tag == "listOrg"){
+            while(p_reader.readNextStartElement())
+                if(p_reader.name() == QString("org")) l_org.m_sub_orgs.append(readOrg(p_reader));
+                else p_reader.skipCurrentElement();
+        }
+        else{
+            qCDebug(g_cat_tei).noquote() << QString("<org xml:id=\"%1\"> element <%2> ignored").arg(l_org.m_key, l_tag);
+            p_reader.skipCurrentElement();
+        }
+    }
+    for(auto l_it = l_parts.cbegin(); l_it != l_parts.cend(); ++l_it){
+        QStringList l_values = l_it.value();
+        l_values.removeAll(QString());
+        const char* l_separator = (l_it.key() == M1Env::ORG_LOCATION_SIID || l_it.key() == M1Env::ORG_IDNO_SIID) ? ", " : " ";
+        if(!l_values.isEmpty()) l_org.m_fields.append({l_it.key(), l_values.join(l_separator)});
+    }
+    return l_org;
+}
+
+/**
+ * @brief Read the header <listOrg> (reader positioned on its start tag) into cm_list_org, and record the keys it defines, those
+ * of the nested <org>s included (lexicon category: orgCategory()). The first definition of a key wins. On return, the reader
+ * is positioned on the </listOrg> end tag.
+ */
+void M1MidPlane::TEIInterface::readListOrg(QXmlStreamReader& p_reader){
+    while(p_reader.readNextStartElement()){
+        if(p_reader.name() == QString("org")){
+            cm_list_org.append(readOrg(p_reader));
+            registerOrgKeys(cm_list_org.last(), cm_list_org.size() - 1);
+        }
+        else if(p_reader.name() == QString("listOrg")) readListOrg(p_reader);
+        else p_reader.skipCurrentElement();
+    }
+    qCDebug(g_cat_tei).noquote() << QString("<listOrg> %1 top organization(s), %2 key(s)").arg(cm_list_org.size()).arg(cm_org_index.size());
+}
+
+/// records the keys of an <org> and of its nested <org>s (cm_org_index, cm_header_category). p_index: top <org> in cm_list_org
+void M1MidPlane::TEIInterface::registerOrgKeys(const OrgTEI& p_org, const int p_index){
+    if(p_org.m_key.length() > 0){
+        if(!cm_org_index.contains(p_org.m_key)) cm_org_index[p_org.m_key] = p_index;
+        if(!cm_header_category.contains(p_org.m_key)) cm_header_category[p_org.m_key] = orgCategory();
+    }
+    for(const OrgTEI& l_sub : p_org.m_sub_orgs) registerOrgKeys(l_sub, p_index);
+}
+
+/// forgets the organizations of the last file read (the nodes may have changed since: no stale Item pointers)
+void M1MidPlane::TEIInterface::clearOrgData(){
+    cm_list_org.clear();
+    cm_org_index.clear();
+    cm_org_done.clear();
+    cm_org_entry_done.clear();
+    cm_org_by_key.clear();
+    cm_org_cache_loaded = false;
+}
+
+/**
+ * @brief Fill cm_org_by_key from the existing organization nodes (ORGN_) having an NMTMK key, once per import
+ */
+void M1MidPlane::TEIInterface::loadOrgCache(){
+    if(cm_org_cache_loaded) return;
+    cm_org_by_key.clear();
+    M1Store::Item_lv2* l_org_type = M1Store::Item_lv2::getExisting(M1Env::ORG_TYPE_SIID);
+    for(M1Store::Item_lv2_iterator l_it = l_org_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::ITO_SIID)){
+            M1Store::Item_lv2* l_org = l_it.at()->getTarget_lv2();
+            const QString l_key = l_org->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+            if(l_key.length() > 0) cm_org_by_key[l_key] = l_org;
+        }
+    cm_org_cache_loaded = true;
+}
+
+/**
+ * @brief The node of an organization and those of its sub-organizations, created or completed from <listOrg> data
+ *
+ * An existing node (same key, or, without key, same name under the same parent) is completed, never overwritten: only its empty
+ * fields are filled, the alternate names and sub-organizations it does not have are added. A sub-organization that already
+ * belongs to an organization stays where it is.
+ *
+ * @param p_org the data
+ * @param p_parent the organization it is a part of (nullptr for a top one)
+ * @return the node, nullptr if there is neither name nor key
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::orgNode(const OrgTEI& p_org, M1Store::Item_lv2* p_parent){
+    loadOrgCache();
+    const QString l_name = p_org.m_names.isEmpty() ? QString() : p_org.m_names.first().m_name;
+    if(l_name.isEmpty() && p_org.m_key.isEmpty()) return nullptr;
+
+    M1Store::Item_lv2* l_org = p_org.m_key.isEmpty() ? nullptr : cm_org_by_key.value(p_org.m_key, nullptr);
+    if(p_org.m_key.isEmpty() && p_parent != nullptr)
+        for(M1Store::Item_lv2* l_sub : OrgInterp::subOrgs(p_parent))
+            if(l_org == nullptr && QString(l_sub->text()) == l_name) l_org = l_sub;
+    if(l_org == nullptr){
+        l_org = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_name);
+        l_org->setType(M1Env::ORG_TYPE_SIID);
+        if(p_org.m_key.length() > 0){
+            l_org->setFieldEdge(p_org.m_key, M1Env::TEI_NAME_TERM_KEY_SIID);
+            cm_org_by_key[p_org.m_key] = l_org;
+        }
+        qCDebug(g_cat_tei).noquote() << QString("New organization [%1] %2").arg(p_org.m_key, l_name);
+    }
+    else if(QString(l_org->text()).trimmed().isEmpty() && l_name.length() > 0) l_org->setText_lv1(l_name);
+
+    for(const auto& l_field : p_org.m_fields)
+        if(l_org->getField(l_field.first).isEmpty()) l_org->setFieldEdge(l_field.second, l_field.first);
+
+    // alternate names: ORGN_ nodes without key (see OrgInterp)
+    auto l_signature = [](const QString& p_name, const QString& p_type, const QString& p_lang){return QStringList{p_name, p_type, p_lang}.join('|');};
+    QSet<QString> l_existing;
+    for(const M1Store::Item_lv2* l_alt : OrgInterp::alternateNames(l_org))
+        l_existing.insert(l_signature(l_alt->text(), l_alt->getField(M1Env::TEI_TYPE_ATTR_SIID), l_alt->getField(M1Env::TEI_LANG_ATTR_SIID)));
+    for(int i = 1; i < p_org.m_names.size(); i++){
+        const OrgNameTEI& l_alt_name = p_org.m_names.at(i);
+        const QString l_sig = l_signature(l_alt_name.m_name, l_alt_name.m_type, l_alt_name.m_lang);
+        if(l_existing.contains(l_sig)) continue;
+        l_existing.insert(l_sig);
+        M1Store::Item_lv2* l_alt = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_alt_name.m_name);
+        l_alt->setType(M1Env::ORG_TYPE_SIID);
+        if(l_alt_name.m_type.length() > 0) l_alt->setFieldEdge(l_alt_name.m_type, M1Env::TEI_TYPE_ATTR_SIID);
+        if(l_alt_name.m_lang.length() > 0) l_alt->setFieldEdge(l_alt_name.m_lang, M1Env::TEI_LANG_ATTR_SIID);
+        l_alt->updateSearchStringFromFields();
+        l_org->linkTo(l_alt, M1Env::EQUIVALENT_1_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+    }
+    l_org->updateSearchStringFromFields();
+
+    // under its parent, unless it already belongs to an organization, or is the top one of its own parent (no cycles)
+    if(p_parent != nullptr && OrgInterp::topOrg(l_org) == l_org && OrgInterp::topOrg(p_parent) != l_org)
+        p_parent->linkTo(l_org, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+    for(const OrgTEI& l_sub : p_org.m_sub_orgs) orgNode(l_sub, l_org);
+    return l_org;
+}
+
+/**
+ * @brief The organization node of a key defined in the <listOrg> of the current file. The whole top organization holding the key
+ * is created, or completed, the first time one of its keys is met (see orgNode())
+ * @param p_key @xml:id of an <org>, nested ones included
+ * @return the node, nullptr if the key is not in <listOrg>
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::getOrgFromKey(const QString& p_key){
+    if(!cm_org_index.contains(p_key)) return nullptr;
+    const int l_index = cm_org_index.value(p_key);
+    if(!cm_org_done.contains(l_index)){
+        cm_org_done.insert(l_index);
+        orgNode(cm_list_org.at(l_index), nullptr);
+    }
+    return cm_org_by_key.value(p_key, nullptr);
+}
+
+/**
+ * @brief Attach an organization to its lexicon entry (entry --OWNS--> organization), whose label becomes prefix + name of the
+ * organization. Nothing is linked if the entry already owns an organization
+ */
+void M1MidPlane::TEIInterface::attachOrg(M1Store::Item_lv2* p_entry, M1Store::Item_lv2* p_org){
+    if(p_entry == nullptr || p_org == nullptr) return;
+    if(isOrgEntry(p_entry)) return;
+    p_entry->linkTo(p_org, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
+    p_entry->setText_lv1(QString("%1 %2").arg(lexiconLabelPrefix(orgCategory()), OrgInterp::displayName(p_org)));
+}
+
+/**
+ * @brief Link a text to one of its authors (text --Written by--> Person)
+ *
+ * With a key: the existing Person having this key. Otherwise (or if there is none and the header does not define one): a Person
+ * found or created by name (see getPersonOrg()).
+ *
+ * @param p_last_chance false: nothing is done if the body of the text may still create the Person of the key
+ * @return true if the author was linked
+ */
+bool M1MidPlane::TEIInterface::linkTextAuthor(M1Store::Item_lv2* p_text, const QString& p_name, const QString& p_key, const bool p_last_chance){
+    M1Store::Item_lv2* l_author = getPersonForAuthor(p_key);
+    if(l_author == nullptr && !p_last_chance && cm_list_person.contains(p_key)) return false;
+    if(l_author == nullptr) l_author = getPersonOrg(p_name, "Author", OrgOrPerson::Person, ReturnEntityOrRole::Entity);
+    p_text->linkTo(l_author, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+    return true;
+}
+
+/**
  * \defgroup TEILexicon Per-work lexicon built from the <name>/<term>/<author> elements of TEI texts
  *
  * Each work gets 10 lexicon folders (LEXFL), grouped under an ordinary folder "Lexicon": "terms" + "name-xxx" (xxx = one of the 9 name types of the TEI conventions).
  * Each key (NMTMK) met in a text of the work gets one lexicon entry (LEXEY) in the folder given by the header list defining
  * the key. Entries are linked to their occurrences (chunks) by OCCLX edges (OCCLY reciprocal), in order of appearance.
- * Person entries own the (shared) Person node of the key.
+ * Person entries own the (shared) Person node of the key, those of the "people" category its (shared) organization node.
  * @ingroup TEI
  */
 /**@{*/
@@ -1195,7 +1428,7 @@ QHash<qint64, int> M1MidPlane::TEIInterface::quoteMarkRuns(const QString& p_file
 /**
  * @brief Read a header list (reader positioned on its start tag) and record the category of the keys it defines in cm_header_category
  *
- * Entries are the children of the list (<place>, <org>, <event>, <object>, <bibl>) carrying the @xml:id, or, for <list>, the
+ * Entries are the children of the list (<place>, <event>, <object>, <bibl>) carrying the @xml:id, or, for <list>, the
  * first child of each <item> carrying one (<name>, <term>). The first definition of a key wins. On return, the reader is
  * positioned on the end tag of the list.
  *
@@ -1263,11 +1496,13 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     cm_header_category.clear();
     // Person nodes may have been created/changed since the last import
     cm_person_cache_loaded = false;
+    clearOrgData();
 
     QStringList l_errors;
     QString l_text_xml_id;
     bool l_found_title = false;
     QString l_work_title;
+    QString l_work_subtitle;
     QString l_work_key;
     QList<std::pair<QString, QString>> l_work_authors;
     bool l_in_header = true;
@@ -1299,7 +1534,7 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
         "publisher", "date", "pubPlace", "citedRange", "biblScope", "ref", "author"};
 
     static const QMap<QString, QString> ls_list_category{
-        {"listPlace", "place"}, {"listOrg", "people"}, {"listEvent", "event"}, {"listObject", "artifact"}, {"listBibl", "source"}};
+        {"listPlace", "place"}, {"listEvent", "event"}, {"listObject", "artifact"}, {"listBibl", "source"}};
 
     while(!l_reader.atEnd()){
         QXmlStreamReader::TokenType l_tt = l_reader.readNext();
@@ -1348,12 +1583,13 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
         else if(!l_in_header && l_tag == "body") l_in_body = true;
 
         if(l_in_header){
-            if(l_tag == "monogr") readMonogr(l_reader, l_work_title, l_work_key, l_work_authors);
+            if(l_tag == "monogr") readMonogr(l_reader, l_work_title, l_work_subtitle, l_work_key, l_work_authors);
             else if(l_tag == "listPerson"){
                 readListPerson(l_reader);
                 for(auto l_it = cm_list_person.constBegin(); l_it != cm_list_person.constEnd(); ++l_it)
                     if(!cm_header_category.contains(l_it.key())) cm_header_category[l_it.key()] = l_it.value().m_type;
             }
+            else if(l_tag == "listOrg") readListOrg(l_reader);
             else if(ls_list_category.contains(l_tag)) readHeaderList(l_reader, l_tag, ls_list_category[l_tag]);
             else if(l_tag == "list"){
                 QString l_type = l_reader.attributes().value("type").toString().trimmed();
@@ -1553,14 +1789,24 @@ void M1MidPlane::TEIInterface::loadLexicon(M1Store::Item_lv2* p_work, bool p_cre
 }
 
 /**
- * @brief true if the lexicon entry owns a Person node (its label is then made from the Person names, not from the text)
+ * @brief true if the lexicon entry owns a node of a type
  */
-bool M1MidPlane::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
+bool M1MidPlane::TEIInterface::ownsNodeOfType(const M1Store::Item_lv2* p_entry, const M1Env::SpecialItemID p_type){
     for(M1Store::Item_lv2_iterator l_it = p_entry->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
-        if(l_it.at()->isFullEdge() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::PERS_TYPE_SIID))
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(p_type))
             return true;
     return false;
 }
+
+/**
+ * @brief true if the lexicon entry owns a Person node (its label is then made from the Person names, not from the text)
+ */
+bool M1MidPlane::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){return ownsNodeOfType(p_entry, M1Env::PERS_TYPE_SIID);}
+
+/**
+ * @brief true if the lexicon entry owns an organization node (its label is then made from the name of the organization)
+ */
+bool M1MidPlane::TEIInterface::isOrgEntry(const M1Store::Item_lv2* p_entry){return ownsNodeOfType(p_entry, M1Env::ORG_TYPE_SIID);}
 
 /**
  * @brief Register an occurrence (chunk) of a key in the lexicon of the current work
@@ -1569,6 +1815,8 @@ bool M1MidPlane::TEIInterface::isPersonEntry(const M1Store::Item_lv2* p_entry){
  * prefix, completed by updateLexiconLabel() for non-person entries). Person entries (key in <listPerson>, not a deity) own the
  * Person node of the key (created if no Person has this key, otherwise shared); their label (prefix + Person names) is
  * refreshed the first time the key is met in an import, after the Person node has been completed with the <listPerson> data.
+ * Entries of the "people" category whose key is in a <listOrg> own the organization node of the key in the same way; it is also
+ * attached to the entries created before these nodes existed (see attachOrg()).
  * The language of the entry is that of the first occurrence having an @xml:lang. The occurrence is linked to the entry
  * (entry --OCCLX--> chunk, OCCLY reciprocal), after the previous ones.
  *
@@ -1613,6 +1861,13 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::lexiconOccurrence(M1Store::Item_lv2
         QString l_label = QString(l_entry->text());
         QString l_prefix = l_label.left(l_label.indexOf(']') + 1);
         l_entry->setText_lv1(QString("%1 %2").arg(l_prefix).arg(M1MidPlane::PersonInterp::namesText(l_person)));
+    }
+
+    // organization: attached, or completed with the <listOrg> data of this file
+    if(!l_has_person_data && l_category == orgCategory() && cm_org_index.contains(p_key) && !cm_org_entry_done.contains(p_key) &&
+       QString(l_entry->text()).startsWith(lexiconLabelPrefix(orgCategory()))){
+        cm_org_entry_done.insert(p_key);
+        attachOrg(l_entry, getOrgFromKey(p_key));
     }
 
     if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
@@ -1681,13 +1936,14 @@ QList<M1MidPlane::TEIInterface::LexiconKey> M1MidPlane::TEIInterface::lexiconKey
  * set if it has none; the occurrence is linked after the previous ones (entry --OCCLX--> chunk, OCCLY reciprocal) and the
  * label of a non-person entry is updated with p_text (see updateLexiconLabel())
  *
- * p_person (editor, "Add to Lexicon" on a new person key, see existingPerson() / personFromTei()): Person node owned by the
- * entry if the entry is created here; the label of the entry is then prefix + the names of the Person (as in the importer)
+ * p_entity (editor, "Add to Lexicon" on a new person or organization key, see existingPerson() / createPerson(), existingOrg() /
+ * createOrg()): Person or organization node owned by the entry if the entry is created here; the label of the entry is then
+ * prefix + its name(s) (as in the importer)
  * @return the entry (nullptr if p_work is nullptr, p_key is empty or p_category is unknown)
  */
 M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
                                                                 const QString& p_category, const QString& p_lang, const QString& p_text,
-                                                                M1Store::Item_lv2* p_person){
+                                                                M1Store::Item_lv2* p_entity){
     if(p_work == nullptr || p_key.length() == 0) return nullptr;
     loadLexicon(p_work, true);
     M1Store::Item_lv2* l_entry = cm_lex_entries.value(p_key, nullptr);
@@ -1701,12 +1957,13 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::addLexiconOccurrence(M1Store::Item_
         l_entry->setType(M1Env::LEXICON_ENTRY_SIID);
         l_entry->setFieldEdge(p_key, M1Env::TEI_NAME_TERM_KEY_SIID);
         l_entry->linkTo(cm_lex_folders[p_category], M1Env::BLNGS_SIID, M1Store::InsertionPoint::at_top, M1Store::InsertionPoint::at_bottom);
-        if(p_person != nullptr){
-            l_entry->linkTo(p_person, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
-            l_entry->setText_lv1(QString("%1 %2").arg(lexiconLabelPrefix(p_category)).arg(M1MidPlane::PersonInterp::namesText(p_person)));
+        if(p_entity != nullptr && p_entity->isOfType(M1Env::ORG_TYPE_SIID)) attachOrg(l_entry, p_entity);
+        else if(p_entity != nullptr){
+            l_entry->linkTo(p_entity, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
+            l_entry->setText_lv1(QString("%1 %2").arg(lexiconLabelPrefix(p_category)).arg(M1MidPlane::PersonInterp::namesText(p_entity)));
         }
         qCDebug(g_cat_tei).noquote() << QString("New lexicon entry [%1] in %2 (editor)%3").arg(p_key).arg(lexiconFolderLabel(p_category))
-                                            .arg(p_person != nullptr ? " with its Person" : "");
+                                            .arg(p_entity != nullptr ? " with its Person or organization" : "");
     }
     if(p_lang.length() > 0 && l_entry->getField(M1Env::TEI_LANG_ATTR_SIID).length() == 0)
         l_entry->setFieldEdge(p_lang, M1Env::TEI_LANG_ATTR_SIID);
@@ -1798,13 +2055,63 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::createPerson(const QString& p_key, 
 }
 
 /**
- * @brief Label of a non-person lexicon entry: prefix + the longest text found so far in its occurrences
- * @param p_entry the entry (nothing done for person entries)
+ * @brief The existing organization node having this key (NMTMK), shared by the lexicon entries of all the works (nullptr if none)
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::existingOrg(const QString& p_key){
+    clearOrgData();
+    loadOrgCache();
+    M1Store::Item_lv2* l_ret = cm_org_by_key.value(p_key, nullptr);
+    clearOrgData();
+    return l_ret;
+}
+
+/**
+ * @brief Reads a TEI <org> element, e.g. obtained from Gemini by the editor ("Add to Lexicon" on a new organization key).
+ * Nothing is written (see createOrg())
+ * @param p_key key of the organization (replaces the @xml:id of the element)
+ * @param p_org_xml text containing the <org> element (anything around it is ignored)
+ * @param p_org [out] the organization data
+ * @param p_error [out] why the element could not be read
+ * @return true if the element was read and has at least one <orgName>
+ */
+bool M1MidPlane::TEIInterface::parseOrgTei(const QString& p_key, const QString& p_org_xml, OrgTEI& p_org, QString& p_error){
+    static const QRegularExpression ls_re_org(R"(<org\b[^>]*>.*</org\s*>)", QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch l_match = ls_re_org.match(p_org_xml);
+    if(!l_match.hasMatch()){
+        p_error = "no <org> element found in the answer";
+        return false;
+    }
+    QXmlStreamReader l_reader(l_match.captured(0));
+    if(l_reader.readNextStartElement()) p_org = readOrg(l_reader);
+    if(l_reader.hasError()) p_error = QString("invalid <org> element: %1 (line %2)").arg(l_reader.errorString()).arg(l_reader.lineNumber());
+    else if(p_org.m_names.isEmpty()) p_error = "the <org> element has no <orgName>";
+    p_org.m_key = p_key;
+    return p_error.isEmpty();
+}
+
+/**
+ * @brief Organization node made from data read by parseOrgTei(), as an import does it (see orgNode())
+ * @param p_key key (NMTMK) of the organization
+ * @param p_org the data (at least one name)
+ * @return the node (an existing one having this key is completed, never overwritten)
+ */
+M1Store::Item_lv2* M1MidPlane::TEIInterface::createOrg(const QString& p_key, const OrgTEI& p_org){
+    clearOrgData();
+    OrgTEI l_data = p_org;
+    l_data.m_key = p_key;
+    M1Store::Item_lv2* l_org = orgNode(l_data, nullptr);
+    clearOrgData();
+    return l_org;
+}
+
+/**
+ * @brief Label of a lexicon entry with no Person or organization: prefix + the longest text found so far in its occurrences
+ * @param p_entry the entry (nothing done for person and organization entries)
  * @param p_text text of the current occurrence
  */
 void M1MidPlane::TEIInterface::updateLexiconLabel(M1Store::Item_lv2* p_entry, const QString& p_text){
     // append mode: the known entries belong to other texts, they are left as they are
-    if(cm_append_root != nullptr || isPersonEntry(p_entry)) return;
+    if(cm_append_root != nullptr || isPersonEntry(p_entry) || isOrgEntry(p_entry)) return;
     QString l_text = p_text.simplified();
     QString l_label = QString(p_entry->text());
     QString l_prefix = l_label.left(l_label.indexOf(']') + 1);

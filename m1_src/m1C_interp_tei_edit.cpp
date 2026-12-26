@@ -692,14 +692,16 @@ public slots:
         }
         else if(!quoteHiDialog(l_title, l_preview_text, l_lang_code, l_rend_value)) return;
 
-        // 4b) new person key added to the lexicon: its Person node (shared by all the works) if it exists, else its
-        // description by Gemini (TEI <person>, read as a <listPerson> entry of an import). Before any graph change
-        M1Store::Item_lv2* l_person = nullptr;
+        // 4b) new person or organization key added to the lexicon: its node (shared by all the works) if it exists, else its
+        // description by Gemini (TEI <person> / <org>, read as a <listPerson> / <listOrg> entry of an import). Before any graph change
+        M1Store::Item_lv2* l_entity = nullptr;
+        M1MidPlane::OrgTEI l_org_data;
+        bool l_create_org = false;
         M1MidPlane::PersonTEI l_person_data;
         bool l_create_person = false;
         if(l_name_term && l_nt.m_new_key && l_nt.m_add_to_lexicon && M1MidPlane::TEIInterface::isPersonCategory(l_nt.m_category)){
-            l_person = M1MidPlane::TEIInterface::existingPerson(l_nt.m_key);
-            if(l_person == nullptr){
+            l_entity = M1MidPlane::TEIInterface::existingPerson(l_nt.m_key);
+            if(l_entity == nullptr){
                 QString l_answer, l_error;
                 const QString l_passage = document()->findBlock(l_s).text().replace(QChar::LineSeparator, ' ').simplified();
                 if(askGeminiPerson(l_nt.m_key, l_nt.m_category, document()->toPlainText().mid(l_s, l_e - l_s).simplified(),
@@ -712,6 +714,24 @@ public slots:
                         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
                     if(l_choice != QMessageBox::Yes) return;
                 }
+            }
+        }
+        else if(l_name_term && l_nt.m_new_key && l_nt.m_add_to_lexicon && l_nt.m_category == M1MidPlane::TEIInterface::orgCategory()){
+            l_entity = M1MidPlane::TEIInterface::existingOrg(l_nt.m_key);
+            if(l_entity == nullptr){
+                const QString l_name = document()->toPlainText().mid(l_s, l_e - l_s).simplified();
+                QString l_answer, l_error;
+                const QString l_passage = document()->findBlock(l_s).text().replace(QChar::LineSeparator, ' ').simplified();
+                if(!askGeminiOrg(l_nt.m_key, l_name, l_passage, QString(l_work->text()), l_answer, l_error) ||
+                   !M1MidPlane::TEIInterface::parseOrgTei(l_nt.m_key, l_answer, l_org_data, l_error)){
+                    if(QMessageBox::question(this, l_title,
+                           QString("No description could be obtained for [%1]:\n%2\n\n"
+                                   "Create its organization node with its name only?").arg(l_nt.m_key).arg(l_error),
+                           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+                    l_org_data = M1MidPlane::OrgTEI();
+                    l_org_data.m_names.append(M1MidPlane::OrgNameTEI{l_name, QString(), QString()});
+                }
+                l_create_org = true;
             }
         }
 
@@ -736,8 +756,9 @@ public slots:
                 l_q->setText_lv1(QString("[%1] %2").arg(p_tag).arg(l_joined));
                 // occurrence of the lexicon entry of the key (created if new)
                 if(l_name_term && l_nt.m_add_to_lexicon){
-                    if(l_create_person) l_person = M1MidPlane::TEIInterface::createPerson(l_nt.m_key, l_person_data);
-                    M1MidPlane::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined, l_person);
+                    if(l_create_person) l_entity = M1MidPlane::TEIInterface::createPerson(l_nt.m_key, l_person_data);
+                    if(l_create_org) l_entity = M1MidPlane::TEIInterface::createOrg(l_nt.m_key, l_org_data);
+                    M1MidPlane::TEIInterface::addLexiconOccurrence(l_work, l_q, l_nt.m_key, l_nt.m_category, l_lang_code, l_joined, l_entity);
                 }
             }
             qCDebug(g_cat_tmp_spotlight).noquote() << "TEI edit, new <" + p_tag + ">:" << l_q->dbgShort() << "in" << l_P->dbgShort();
@@ -1284,6 +1305,45 @@ private:
             "- if you cannot identify the person, answer with a <person> element holding only a <persName> with the name as given.")
             .arg(p_name, p_key, LexiconFolderInterp::categoryLabel(l_folder), p_category, p_work, p_passage);
 
+        return askGemini(p_key, p_name, l_system, l_prompt, p_answer, p_error);
+    }
+
+    /**
+     * @brief Asks Gemini for the TEI <org> description of a new organization key ("Add to Lexicon", see newInlineChunk()).
+     * Parameters and return value: see askGeminiPerson()
+     */
+    bool askGeminiOrg(const QString& p_key, const QString& p_name, const QString& p_passage, const QString& p_work, QString& p_answer, QString& p_error){
+        const QString l_system =
+            "You are an expert in history, ethnography and in TEI P5 encoding. You answer with exactly one TEI <org> element "
+            "and nothing else: no explanation, no markdown code fence.";
+        const QString l_prompt = QString(
+            "Give the TEI P5 <org> element describing the organization, people or ethnic group below, as it would appear in the "
+            "<listOrg> of a TEI header.\n\n"
+            "Name: %1\n"
+            "Lexicon key: %2\n"
+            "Work: %3\n"
+            "Passage of the work where the name occurs: %4\n\n"
+            "Rules:\n"
+            "- root element: <org xml:id=\"%2\" type=\"...\">, @type being one word: people, polity, dynasty, institution, religion, "
+            "sect, order, movement, association, agency, military, faction, alliance, ...\n"
+            "- its elements, in this order:\n"
+            "- first <orgName>: the usual name (the one used in English scholarship), as plain text.\n"
+            "- further <orgName> elements for other well-attested names, with @type (full, short, native, former, ...) and @xml:lang "
+            "(la, grc, akk, sux, ar, he, ...) for names in the original language.\n"
+            "- <desc>: one sentence.\n"
+            "- <location><placeName>...</placeName></location>: seat or homeland, if there is one.\n"
+            "- <event type=\"founding\"><desc>...</desc></event> and <event type=\"dissolution\"><desc>...</desc></event>: only the "
+            "date as text (\"1119\", \"c. 2334 BCE\"); leave them out if unknown or meaningless.\n"
+            "- no other elements (no nested <org>, <note>, <idno>, <bibl>, ...).\n"
+            "- if you cannot identify it, answer with an <org> element holding only an <orgName> with the name as given.")
+            .arg(p_name, p_key, p_work, p_passage);
+        return askGemini(p_key, p_name, l_system, l_prompt, p_answer, p_error);
+    }
+
+    /**
+     * @brief Sends a one-turn request to Gemini and waits for the answer (see askGeminiPerson())
+     */
+    bool askGemini(const QString& p_key, const QString& p_name, const QString& p_system, const QString& p_prompt, QString& p_answer, QString& p_error){
         M1Store::GeminiBackend l_backend;
         AIChatWaitPopup l_popup(this);
         l_popup.setWindowTitle(QString("Gemini: %1").arg(p_key));
@@ -1309,11 +1369,11 @@ private:
         l_popup.setStatus(QString("Asking Gemini about %1 [%2], waiting...").arg(p_name, p_key));
         l_popup.popUp();
         l_backend.generate(M1Store::GeminiBackend::settings().value("gemini/default_model", "gemini-4-carbon").toString(), "low",
-                           l_system, {{"user", l_prompt}});
+                           p_system, {{"user", p_prompt}});
         // failed() may have been emitted synchronously (no API key, ...)
         if(!l_done) l_loop.exec();
         l_popup.hide();
-        qCDebug(g_cat_tmp_spotlight).noquote() << "Gemini person answer for" << p_key << ":" << (l_ok ? p_answer : p_error);
+        qCDebug(g_cat_tmp_spotlight).noquote() << "Gemini answer for" << p_key << ":" << (l_ok ? p_answer : p_error);
         return l_ok;
     }
 
@@ -1366,7 +1426,7 @@ private:
         QCheckBox* l_add_lexicon = new QCheckBox("Add to Lexicon", &l_dialog);
         l_add_lexicon->setChecked(true);
         l_add_lexicon->setToolTip(l_is_name ?
-            "Create a lexicon entry for the new key.\nRulers, scholars and prophets: their Person node is described by Gemini." :
+            "Create a lexicon entry for the new key.\nRulers, scholars and prophets: their Person node is described by Gemini.\nPeoples and organizations: so is their organization node." :
             "Create a lexicon entry for the new key.");
         l_form->addRow(l_add_lexicon);
         // new key

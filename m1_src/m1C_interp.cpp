@@ -147,6 +147,7 @@ std::shared_ptr<M1MidPlane::Interp> M1MidPlane::Interp::getInterp(M1Store::Item_
             else if((l_interp_raw = RoleInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = WfWUnit::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = PersonInterp::getOneIfMatch(p_myself)) != nullptr) break;
+            else if((l_interp_raw = OrgInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = LexiconEntryInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = LexiconFolderInterp::getOneIfMatch(p_myself)) != nullptr) break;
             else if((l_interp_raw = FileInterp::getOneIfMatch(p_myself)) != nullptr) break;

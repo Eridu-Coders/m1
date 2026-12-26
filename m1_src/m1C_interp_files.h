@@ -45,7 +45,6 @@ public:
  * or "Import Files..." in the context menu of folders, persons and organizations (registered by init()). A file already
  * pointed to by an FSFIL vertex (same absolute path) is not duplicated: the existing vertex is linked.
  *
- * \todo organizations (ORGN_) have no Interp subclass yet: the "Import Files..." action is offered on them by type only
  */
 class FileInterp : public Interp{
     Q_OBJECT

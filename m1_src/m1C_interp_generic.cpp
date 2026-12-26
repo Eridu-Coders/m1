@@ -34,7 +34,7 @@
 
 /**
  * @file m1C_interp_generic.cpp
- * @brief generic subclasses of Interp: fields, roles, URLs, dustbin, contact IDs, persons
+ * @brief generic subclasses of Interp: fields, roles, URLs, dustbin, contact IDs, persons, organizations
  */
 
 /** --------------------------------------------------------------- FieldInterp ---------------------------------
@@ -325,7 +325,7 @@ QString M1MidPlane::ContactIdInterp::getHtmlVirtual(){
         .arg(inTreeDisplayText(nullptr).toHtmlEscaped());
 }
 
-/** --------------------------------------------------------------- PersonInterp ---------------------------------
+/** --------------------------------------------------------------- ContactOwnerInterp ---------------------------------
  * @brief helper: set a simple edge field or remove it if the new value is empty
  */
 static void setOrClearField(M1Store::Item_lv2* p_item, const M1Env::SpecialItemID p_field_type, const QString& p_value){
@@ -342,6 +342,215 @@ static const QList<std::pair<QChar, QString>> g_msg_apps{
     {'W', "WhatsApp"}, {'T', "Telegram"}, {'S', "Signal"}, {'V', "Viber"}
 };
 
+/**
+ * @brief Constructor
+ * @param p_myself the node owning the Contact IDs
+ */
+M1MidPlane::ContactOwnerInterp::ContactOwnerInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+
+/**
+ * @brief The Contact IDs of the node as a HTML table
+ * @return the table, "" if there are none
+ */
+QString M1MidPlane::ContactOwnerInterp::contactsHtml() const{
+    QStringList l_contacts;
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::CONTACT_ID_SIID)){
+            std::shared_ptr<Interp> l_contact_interp = getInterp(l_it.at()->getTarget_lv2());
+            M1Store::Item_lv2* l_contact = l_it.at()->getTarget_lv2();
+            QString l_text = l_contact_interp->inTreeDisplayText(l_it.at()).toHtmlEscaped();
+            if(l_contact->isOfType(M1Env::TEXT_URL_LINK_SIID))
+                l_text = QString("<a href=\"%1\">%2</a>").arg(QString(l_contact->text()).toHtmlEscaped()).arg(l_text);
+            l_contacts.append(QString("<tr><td>%1</td><td>:</td><td>%2</td></tr>")
+                                  .arg(ContactIdInterp::subtypeLabel(ContactIdInterp::subtypeOf(l_contact)))
+                                  .arg(l_text));
+        }
+    return l_contacts.isEmpty() ? QString() : QString("<table>\n%1\n</table>\n").arg(l_contacts.join("\n"));
+}
+
+/**
+ * @brief "Contact IDs" part of the edit form: list of contact IDs (edit/delete) and contact ID creation. m_form must be set
+ * @return the group box, to be placed in the form
+ */
+QWidget* M1MidPlane::ContactOwnerInterp::contactsBox(){
+    QGroupBox* l_contacts_box = new QGroupBox("Contact IDs", m_form);
+    QVBoxLayout* l_contacts_box_layout = new QVBoxLayout();
+    l_contacts_box->setLayout(l_contacts_box_layout);
+
+    QWidget* l_contacts_widget = new QWidget(l_contacts_box);
+    m_contacts_layout = new QVBoxLayout();
+    m_contacts_layout->setContentsMargins(0, 0, 0, 0);
+    l_contacts_widget->setLayout(m_contacts_layout);
+    l_contacts_box_layout->addWidget(l_contacts_widget);
+
+    // new contact ID bar
+    QWidget* l_add_bar = new QWidget(l_contacts_box);
+    QHBoxLayout* l_add_layout = new QHBoxLayout();
+    l_add_layout->setContentsMargins(0, 0, 0, 0);
+    l_add_bar->setLayout(l_add_layout);
+    m_new_contact_type = new QComboBox(l_add_bar);
+    for(const auto& l_st : ContactIdInterp::subtypes())
+        m_new_contact_type->addItem(l_st.second, QVariant::fromValue(static_cast<unsigned int>(l_st.first)));
+    QPushButton* l_add_btn = new QPushButton("Add Contact ID", l_add_bar);
+    l_add_layout->addWidget(m_new_contact_type);
+    l_add_layout->addWidget(l_add_btn);
+    l_add_layout->addStretch(1);
+    l_contacts_box_layout->addWidget(l_add_bar);
+    QObject::connect(l_add_btn, &QPushButton::clicked, this, &M1MidPlane::ContactOwnerInterp::add_contact);
+
+    populateContacts();
+    return l_contacts_box;
+}
+
+/**
+ * @brief (re)build the contact ID rows of the edit form from the graph
+ */
+void M1MidPlane::ContactOwnerInterp::populateContacts(){
+    if(m_form.isNull() || m_contacts_layout == nullptr) return;
+
+    // remove existing rows (deleteLater bc this may be called from a slot triggered by one of their buttons)
+    while(QLayoutItem* l_item = m_contacts_layout->takeAt(0)){
+        if(l_item->widget() != nullptr) l_item->widget()->deleteLater();
+        delete l_item;
+    }
+    m_contact_rows.clear();
+
+    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
+        M1Store::Item_lv2* l_edge = l_it.at();
+        if(!(l_edge->isFullEdge() && !l_edge->isDead() && l_edge->isOfType(M1Env::OWNS_SIID) && l_edge->getTarget_lv2()->isOfType(M1Env::CONTACT_ID_SIID))) continue;
+
+        ContactRow l_row;
+        l_row.m_edge = l_edge;
+        l_row.m_contact = l_edge->getTarget_lv2();
+        M1Env::SpecialItemID l_subtype = ContactIdInterp::subtypeOf(l_row.m_contact);
+
+        QWidget* l_row_widget = new QWidget();
+        QHBoxLayout* l_row_layout = new QHBoxLayout();
+        l_row_layout->setContentsMargins(0, 0, 0, 0);
+        l_row_widget->setLayout(l_row_layout);
+
+        QLabel* l_type_label = new QLabel(ContactIdInterp::subtypeLabel(l_subtype), l_row_widget);
+        l_type_label->setMinimumWidth(100);
+        l_row_layout->addWidget(l_type_label);
+
+        if(l_subtype == M1Env::CTC_PHONE_SIID){
+            l_row.m_country = new QComboBox(l_row_widget);
+            l_row.m_country->addItem("(no country code)", QString());
+            QString l_cc = l_row.m_contact->getField(M1Env::PHONE_COUNTRY_CODE_SIID);
+            int l_cc_index = 0;
+            for(const PhoneCountryCode& l_pcc : ContactIdInterp::countryCodes()){
+                l_row.m_country->addItem(QString("%1 (%2)").arg(l_pcc.m_label).arg(l_pcc.m_code), l_pcc.m_code);
+                if(l_pcc.m_code == l_cc) l_cc_index = l_row.m_country->count() - 1;
+            }
+            // value not in the list (e.g. list changed) --> keep it anyway
+            if(l_cc.length() > 0 && l_cc_index == 0){
+                l_row.m_country->addItem(l_cc, l_cc);
+                l_cc_index = l_row.m_country->count() - 1;
+            }
+            l_row.m_country->setCurrentIndex(l_cc_index);
+            l_row.m_country->setMaximumWidth(220);
+            l_row_layout->addWidget(l_row.m_country);
+        }
+
+        l_row.m_value = new QLineEdit(l_row.m_contact->text(), l_row_widget);
+        l_row_layout->addWidget(l_row.m_value, 1);
+
+        if(l_subtype == M1Env::CTC_PHONE_SIID){
+            QString l_links = l_row.m_contact->getField(M1Env::PHONE_MSG_LINKS_SIID);
+            for(const auto& l_app : g_msg_apps){
+                QCheckBox* l_cb = new QCheckBox(l_app.second, l_row_widget);
+                l_cb->setChecked(l_links.contains(l_app.first));
+                l_row_layout->addWidget(l_cb);
+                l_row.m_msg_links.append(l_cb);
+            }
+        }
+
+        QPushButton* l_del_btn = new QPushButton("Delete", l_row_widget);
+        l_row_layout->addWidget(l_del_btn);
+        QObject::connect(l_del_btn, &QPushButton::clicked, this, [this, l_edge](){delete_contact(l_edge);});
+
+        m_contacts_layout->addWidget(l_row_widget);
+        m_contact_rows.push_back(l_row);
+    }
+}
+
+/**
+ * @brief write the contents of the contact ID rows into the graph
+ */
+void M1MidPlane::ContactOwnerInterp::saveContactRows(){
+    for(const ContactRow& l_row : m_contact_rows){
+        QString l_value = l_row.m_value->text().trimmed();
+        if(l_value != l_row.m_contact->text()) l_row.m_contact->setText_lv1(l_value);
+
+        if(l_row.m_country != nullptr)
+            setOrClearField(l_row.m_contact, M1Env::PHONE_COUNTRY_CODE_SIID, l_row.m_country->currentData().toString());
+
+        if(l_row.m_msg_links.size() > 0){
+            QString l_links;
+            for(int i = 0; i < l_row.m_msg_links.size(); i++)
+                if(l_row.m_msg_links[i]->isChecked()) l_links += g_msg_apps[i].first;
+            setOrClearField(l_row.m_contact, M1Env::PHONE_MSG_LINKS_SIID, l_links);
+        }
+    }
+}
+
+/**
+ * @brief full tree rebuild (structural change: contact ID added or removed)
+ */
+void M1MidPlane::ContactOwnerInterp::refreshTree(){
+    if(m_tree_row != nullptr) emit m_tree_row->gotoVertex(nullptr, m_tree_row);
+}
+
+/**
+ * @brief Add Contact ID button: creates a new (empty) contact ID of the selected subtype, owned by this node
+ *
+ * Pending edits in the form are saved first, since the form is rebuilt.
+ */
+void M1MidPlane::ContactOwnerInterp::add_contact(){
+    M1Store::Transaction l_archive_tx("Add contact ID");
+    if(m_form.isNull()) return;
+    M1Env::SpecialItemID l_subtype = static_cast<M1Env::SpecialItemID>(m_new_contact_type->currentData().toUInt());
+    qCDebug(g_cat_interp_base).noquote() << "Adding contact ID" << ContactIdInterp::subtypeLabel(l_subtype) << "to" << m_myself->dbgShort();
+
+    saveContactRows();
+
+    // OWNS edge (+ BLNGS reciprocal) from this node to the new contact ID, at the bottom of the edge list
+    M1Store::Item_lv2* l_contact = m_myself->create_descendant(M1Env::OWNS_SIID, "", M1Env::CONTACT_ID_SIID, M1Store::InsertionPoint::at_bottom);
+    l_contact->setType(l_subtype);
+    if(ContactIdInterp::isUrlSubtype(l_subtype)) l_contact->setType(M1Env::TEXT_URL_LINK_SIID);
+
+    populateContacts();
+    if(m_contact_rows.size() > 0) m_contact_rows.back().m_value->setFocus();
+    refreshTree();
+}
+
+/**
+ * @brief Delete button of a contact ID row: the OWNS edge (and its BLNGS reciprocal) between this node and the contact ID is marked dead (EDGE_DEAD)
+ * @param p_edge the OWNS edge from this node to the contact ID
+ */
+void M1MidPlane::ContactOwnerInterp::delete_contact(M1Store::Item_lv2* p_edge){
+    M1Store::Transaction l_archive_tx("Delete contact ID");
+    if(m_form.isNull()) return;
+    M1Store::Item_lv2* l_contact = p_edge->getTarget_lv2();
+
+    if(QMessageBox::question(m_form, "Delete Contact ID",
+                              QString("Delete %1 \"%2\"?")
+                                  .arg(ContactIdInterp::subtypeLabel(ContactIdInterp::subtypeOf(l_contact)))
+                                  .arg(l_contact->text())) != QMessageBox::Yes)
+        return;
+
+    qCDebug(g_cat_interp_base).noquote() << "Deleting contact ID" << l_contact->dbgShort() << "from" << m_myself->dbgShort();
+    saveContactRows();
+
+    p_edge->deleteEdge();
+
+    populateContacts();
+    refreshTree();
+}
+
+/** --------------------------------------------------------------- PersonInterp ---------------------------------
+ * @brief PersonInterp for PERSN nodes
+ */
 M1MidPlane::PersonInterp* M1MidPlane::PersonInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
     M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be a PersonInterp? %1").arg(p_myself->dbgShort()))
     M1MidPlane::PersonInterp* l_ret = nullptr;
@@ -351,7 +560,7 @@ M1MidPlane::PersonInterp* M1MidPlane::PersonInterp::getOneIfMatch(M1Store::Item_
     return l_ret;
 }
 
-M1MidPlane::PersonInterp::PersonInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::Interp::Interp(p_myself){}
+M1MidPlane::PersonInterp::PersonInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::ContactOwnerInterp::ContactOwnerInterp(p_myself){}
 
 bool M1MidPlane::PersonInterp::cm_full_mode = false;
 
@@ -465,21 +674,7 @@ QString M1MidPlane::PersonInterp::inTreeDisplayText(const M1Store::Item_lv2* p_e
 }
 
 QString M1MidPlane::PersonInterp::getHtmlVirtual(){
-    QStringList l_contacts;
-    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
-        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::CONTACT_ID_SIID)){
-            std::shared_ptr<Interp> l_contact_interp = getInterp(l_it.at()->getTarget_lv2());
-            M1Store::Item_lv2* l_contact = l_it.at()->getTarget_lv2();
-            QString l_text = l_contact_interp->inTreeDisplayText(l_it.at()).toHtmlEscaped();
-            if(l_contact->isOfType(M1Env::TEXT_URL_LINK_SIID))
-                l_text = QString("<a href=\"%1\">%2</a>").arg(QString(l_contact->text()).toHtmlEscaped()).arg(l_text);
-            l_contacts.append(QString("<tr><td>%1</td><td>:</td><td>%2</td></tr>")
-                                  .arg(ContactIdInterp::subtypeLabel(ContactIdInterp::subtypeOf(l_contact)))
-                                  .arg(l_text));
-        }
-    QString l_html = QString("<h4>%1</h4>\n").arg(inTreeDisplayText(nullptr).toHtmlEscaped());
-    if(l_contacts.length() > 0) l_html += QString("<table>\n%1\n</table>\n").arg(l_contacts.join("\n"));
-    return l_html;
+    return QString("<h4>%1</h4>\n").arg(inTreeDisplayText(nullptr).toHtmlEscaped()) + contactsHtml();
 }
 
 /**
@@ -544,141 +739,14 @@ QWidget *M1MidPlane::PersonInterp::get_edit_widget(){
     m_mode_btn->setChecked(cm_full_mode);
     toggle_mode(cm_full_mode);
 
-    // contact IDs
-    QGroupBox* l_contacts_box = new QGroupBox("Contact IDs", l_panel_widget);
-    QVBoxLayout* l_contacts_box_layout = new QVBoxLayout();
-    l_contacts_box->setLayout(l_contacts_box_layout);
-
-    QWidget* l_contacts_widget = new QWidget(l_contacts_box);
-    m_contacts_layout = new QVBoxLayout();
-    m_contacts_layout->setContentsMargins(0, 0, 0, 0);
-    l_contacts_widget->setLayout(m_contacts_layout);
-    l_contacts_box_layout->addWidget(l_contacts_widget);
-
-    // new contact ID bar
-    QWidget* l_add_bar = new QWidget(l_contacts_box);
-    QHBoxLayout* l_add_layout = new QHBoxLayout();
-    l_add_layout->setContentsMargins(0, 0, 0, 0);
-    l_add_bar->setLayout(l_add_layout);
-    m_new_contact_type = new QComboBox(l_add_bar);
-    for(const auto& l_st : ContactIdInterp::subtypes())
-        m_new_contact_type->addItem(l_st.second, QVariant::fromValue(static_cast<unsigned int>(l_st.first)));
-    QPushButton* l_add_btn = new QPushButton("Add Contact ID", l_add_bar);
-    l_add_layout->addWidget(m_new_contact_type);
-    l_add_layout->addWidget(l_add_btn);
-    l_add_layout->addStretch(1);
-    l_contacts_box_layout->addWidget(l_add_bar);
-    QObject::connect(l_add_btn, &QPushButton::clicked, this, &M1MidPlane::PersonInterp::add_contact);
-
-    l_panel_layout->addWidget(l_contacts_box);
+    l_panel_layout->addWidget(contactsBox());
     l_panel_layout->addStretch(1);
-
-    populateContacts();
 
     // the form may be bigger than the edit tab
     QScrollArea* l_scroll = new QScrollArea();
     l_scroll->setWidgetResizable(true);
     l_scroll->setWidget(l_panel_widget);
     return l_scroll;
-}
-
-/**
- * @brief (re)build the contact ID rows of the edit form from the graph
- */
-void M1MidPlane::PersonInterp::populateContacts(){
-    if(m_form.isNull() || m_contacts_layout == nullptr) return;
-
-    // remove existing rows (deleteLater bc this may be called from a slot triggered by one of their buttons)
-    while(QLayoutItem* l_item = m_contacts_layout->takeAt(0)){
-        if(l_item->widget() != nullptr) l_item->widget()->deleteLater();
-        delete l_item;
-    }
-    m_contact_rows.clear();
-
-    for(M1Store::Item_lv2_iterator l_it = m_myself->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
-        M1Store::Item_lv2* l_edge = l_it.at();
-        if(!(l_edge->isFullEdge() && !l_edge->isDead() && l_edge->isOfType(M1Env::OWNS_SIID) && l_edge->getTarget_lv2()->isOfType(M1Env::CONTACT_ID_SIID))) continue;
-
-        ContactRow l_row;
-        l_row.m_edge = l_edge;
-        l_row.m_contact = l_edge->getTarget_lv2();
-        M1Env::SpecialItemID l_subtype = ContactIdInterp::subtypeOf(l_row.m_contact);
-
-        QWidget* l_row_widget = new QWidget();
-        QHBoxLayout* l_row_layout = new QHBoxLayout();
-        l_row_layout->setContentsMargins(0, 0, 0, 0);
-        l_row_widget->setLayout(l_row_layout);
-
-        QLabel* l_type_label = new QLabel(ContactIdInterp::subtypeLabel(l_subtype), l_row_widget);
-        l_type_label->setMinimumWidth(100);
-        l_row_layout->addWidget(l_type_label);
-
-        if(l_subtype == M1Env::CTC_PHONE_SIID){
-            l_row.m_country = new QComboBox(l_row_widget);
-            l_row.m_country->addItem("(no country code)", QString());
-            QString l_cc = l_row.m_contact->getField(M1Env::PHONE_COUNTRY_CODE_SIID);
-            int l_cc_index = 0;
-            for(const PhoneCountryCode& l_pcc : ContactIdInterp::countryCodes()){
-                l_row.m_country->addItem(QString("%1 (%2)").arg(l_pcc.m_label).arg(l_pcc.m_code), l_pcc.m_code);
-                if(l_pcc.m_code == l_cc) l_cc_index = l_row.m_country->count() - 1;
-            }
-            // value not in the list (e.g. list changed) --> keep it anyway
-            if(l_cc.length() > 0 && l_cc_index == 0){
-                l_row.m_country->addItem(l_cc, l_cc);
-                l_cc_index = l_row.m_country->count() - 1;
-            }
-            l_row.m_country->setCurrentIndex(l_cc_index);
-            l_row.m_country->setMaximumWidth(220);
-            l_row_layout->addWidget(l_row.m_country);
-        }
-
-        l_row.m_value = new QLineEdit(l_row.m_contact->text(), l_row_widget);
-        l_row_layout->addWidget(l_row.m_value, 1);
-
-        if(l_subtype == M1Env::CTC_PHONE_SIID){
-            QString l_links = l_row.m_contact->getField(M1Env::PHONE_MSG_LINKS_SIID);
-            for(const auto& l_app : g_msg_apps){
-                QCheckBox* l_cb = new QCheckBox(l_app.second, l_row_widget);
-                l_cb->setChecked(l_links.contains(l_app.first));
-                l_row_layout->addWidget(l_cb);
-                l_row.m_msg_links.append(l_cb);
-            }
-        }
-
-        QPushButton* l_del_btn = new QPushButton("Delete", l_row_widget);
-        l_row_layout->addWidget(l_del_btn);
-        QObject::connect(l_del_btn, &QPushButton::clicked, this, [this, l_edge](){delete_contact(l_edge);});
-
-        m_contacts_layout->addWidget(l_row_widget);
-        m_contact_rows.push_back(l_row);
-    }
-}
-
-/**
- * @brief write the contents of the contact ID rows into the graph
- */
-void M1MidPlane::PersonInterp::saveContactRows(){
-    for(const ContactRow& l_row : m_contact_rows){
-        QString l_value = l_row.m_value->text().trimmed();
-        if(l_value != l_row.m_contact->text()) l_row.m_contact->setText_lv1(l_value);
-
-        if(l_row.m_country != nullptr)
-            setOrClearField(l_row.m_contact, M1Env::PHONE_COUNTRY_CODE_SIID, l_row.m_country->currentData().toString());
-
-        if(l_row.m_msg_links.size() > 0){
-            QString l_links;
-            for(int i = 0; i < l_row.m_msg_links.size(); i++)
-                if(l_row.m_msg_links[i]->isChecked()) l_links += g_msg_apps[i].first;
-            setOrClearField(l_row.m_contact, M1Env::PHONE_MSG_LINKS_SIID, l_links);
-        }
-    }
-}
-
-/**
- * @brief full tree rebuild (structural change: contact ID added or removed)
- */
-void M1MidPlane::PersonInterp::refreshTree(){
-    if(m_tree_row != nullptr) emit m_tree_row->gotoVertex(nullptr, m_tree_row);
 }
 
 /**
@@ -716,49 +784,187 @@ void M1MidPlane::PersonInterp::toggle_mode(bool p_full){
         m_names_layout->setRowVisible(l_edit, p_full);
 }
 
-/**
- * @brief Add Contact ID button: creates a new (empty) contact ID of the selected subtype, owned by this person
- *
- * Pending edits in the form are saved first, since the form is rebuilt.
+/** --------------------------------------------------------------- OrgInterp ---------------------------------
+ * @brief OrgInterp for ORGN_ nodes
  */
-void M1MidPlane::PersonInterp::add_contact(){
-    M1Store::Transaction l_archive_tx("Add contact ID");
-    if(m_form.isNull()) return;
-    M1Env::SpecialItemID l_subtype = static_cast<M1Env::SpecialItemID>(m_new_contact_type->currentData().toUInt());
-    qCDebug(g_cat_interp_base).noquote() << "Adding contact ID" << ContactIdInterp::subtypeLabel(l_subtype) << "to" << m_myself->dbgShort();
+M1MidPlane::OrgInterp* M1MidPlane::OrgInterp::getOneIfMatch(M1Store::Item_lv2* p_myself){
+    M1_FUNC_ENTRY(g_cat_interp_base, QString("Will this be an OrgInterp? %1").arg(p_myself->dbgShort()))
+    M1MidPlane::OrgInterp* l_ret = nullptr;
+    if(p_myself->isFullVertex() && p_myself->isOfType(M1Env::ORG_TYPE_SIID))
+        l_ret = new OrgInterp(p_myself);
+    M1_FUNC_EXIT
+    return l_ret;
+}
 
-    saveContactRows();
+M1MidPlane::OrgInterp::OrgInterp(M1Store::Item_lv2* p_myself) : M1MidPlane::ContactOwnerInterp::ContactOwnerInterp(p_myself){}
 
-    // OWNS edge (+ BLNGS reciprocal) from this person to the new contact ID, at the bottom of the edge list
-    M1Store::Item_lv2* l_contact = m_myself->create_descendant(M1Env::OWNS_SIID, "", M1Env::CONTACT_ID_SIID, M1Store::InsertionPoint::at_bottom);
-    l_contact->setType(l_subtype);
-    if(ContactIdInterp::isUrlSubtype(l_subtype)) l_contact->setType(M1Env::TEXT_URL_LINK_SIID);
-
-    populateContacts();
-    if(m_contact_rows.size() > 0) m_contact_rows.back().m_value->setFocus();
-    refreshTree();
+/**
+ * @brief Name of an organization: its label, or its key if it has none
+ */
+QString M1MidPlane::OrgInterp::displayName(const M1Store::Item_lv2* p_org){
+    const QString l_label = QString(p_org->text()).trimmed();
+    return l_label.isEmpty() ? p_org->getField(M1Env::TEI_NAME_TERM_KEY_SIID) : l_label;
 }
 
 /**
- * @brief Delete button of a contact ID row: the OWNS edge (and its BLNGS reciprocal) between this person and the contact ID is marked dead (EDGE_DEAD)
- * @param p_edge the OWNS edge from this person to the contact ID
+ * @brief Direct sub-organizations of an organization: ORGN_ targets of its live OWNS edges, in edge order
  */
-void M1MidPlane::PersonInterp::delete_contact(M1Store::Item_lv2* p_edge){
-    M1Store::Transaction l_archive_tx("Delete contact ID");
+QList<M1Store::Item_lv2*> M1MidPlane::OrgInterp::subOrgs(const M1Store::Item_lv2* p_org){
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = p_org->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::OWNS_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::ORG_TYPE_SIID))
+            l_ret.append(l_it.at()->getTarget_lv2());
+    return l_ret;
+}
+
+/**
+ * @brief Alternate names of an organization: ORGN_ targets of its live EQV_1 edges, in edge order
+ */
+QList<M1Store::Item_lv2*> M1MidPlane::OrgInterp::alternateNames(const M1Store::Item_lv2* p_org){
+    QList<M1Store::Item_lv2*> l_ret;
+    for(M1Store::Item_lv2_iterator l_it = p_org->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
+        if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::EQUIVALENT_1_SIID) &&
+           l_it.at()->getTarget_lv2()->isOfType(M1Env::ORG_TYPE_SIID))
+            l_ret.append(l_it.at()->getTarget_lv2());
+    return l_ret;
+}
+
+/**
+ * @brief The top organization of an organization: the last one met going up from sub-organization to (first) owner
+ * @param p_org the organization
+ * @return the top organization, p_org itself if no organization owns it
+ */
+M1Store::Item_lv2* M1MidPlane::OrgInterp::topOrg(M1Store::Item_lv2* p_org){
+    QSet<M1Env::ItemID> l_seen;     // stops the cycles there may be in the graph
+    M1Store::Item_lv2* l_cur = p_org;
+    while(true){
+        l_seen.insert(l_cur->item_id());
+        M1Store::Item_lv2* l_parent = nullptr;
+        for(M1Store::Item_lv2_iterator l_it = l_cur->getIteratorTop(); !l_it.beyondEnd() && l_parent == nullptr; l_it.next())
+            if(l_it.at()->isFullEdge() && !l_it.at()->isDead() && l_it.at()->isOfType(M1Env::BLNGS_SIID) && l_it.at()->hasReciprocal() &&
+               l_it.at()->getReciprocalEdge_lv2()->isOfType(M1Env::OWNS_SIID) && l_it.at()->getTarget_lv2()->isOfType(M1Env::ORG_TYPE_SIID))
+                l_parent = l_it.at()->getTarget_lv2();
+        if(l_parent == nullptr || l_seen.contains(l_parent->item_id())) return l_cur;
+        l_cur = l_parent;
+    }
+}
+
+/**
+ * @brief "Name [type]", or "Name [type, language]" for the alternate names
+ */
+QString M1MidPlane::OrgInterp::inTreeDisplayText(const M1Store::Item_lv2* p_edge){
+    QStringList l_tags;
+    for(const M1Env::SpecialItemID l_field : {M1Env::TEI_TYPE_ATTR_SIID, M1Env::TEI_LANG_ATTR_SIID}){
+        const QString l_value = m_myself->getField(l_field);
+        if(l_value.length() > 0) l_tags.append(l_value);
+    }
+    return l_tags.isEmpty() ? displayName(m_myself) : QString("%1 [%2]").arg(displayName(m_myself), l_tags.join(", "));
+}
+
+/**
+ * @brief Name, description, other fields, alternate names, sub-organizations (links to their nodes) and Contact IDs
+ */
+QString M1MidPlane::OrgInterp::getHtmlVirtual(){
+    QString l_html = QString("<h4>%1</h4>\n").arg(inTreeDisplayText(nullptr).toHtmlEscaped());
+    const QString l_desc = m_myself->getField(M1Env::ORG_DESC_SIID);
+    if(l_desc.length() > 0) l_html += QString("<p>%1</p>\n").arg(l_desc.toHtmlEscaped());
+
+    QStringList l_rows;
+    auto l_row = [&l_rows](const QString& p_name, const QString& p_html){
+        if(p_html.length() > 0) l_rows.append(QString("<tr><td>%1</td><td>:</td><td>%2</td></tr>").arg(p_name, p_html));
+    };
+    QStringList l_alternates;
+    for(M1Store::Item_lv2* l_alt : alternateNames(m_myself))
+        l_alternates.append(getInterp(l_alt)->inTreeDisplayText(nullptr).toHtmlEscaped());
+    l_row("Other names", l_alternates.join("<br/>"));
+    for(const auto& l_field : QList<std::pair<M1Env::SpecialItemID, QString>>{
+            {M1Env::ORG_ROLE_SIID, "Role"}, {M1Env::ORG_FOUNDED_SIID, "Founded"}, {M1Env::ORG_DISSOLVED_SIID, "Dissolved"},
+            {M1Env::ORG_LOCATION_SIID, "Location"}, {M1Env::ORG_IDNO_SIID, "Identifier"}, {M1Env::ORG_NOTE_SIID, "Note"}})
+        l_row(l_field.second, m_myself->getField(l_field.first).toHtmlEscaped());
+    QStringList l_subs;
+    for(M1Store::Item_lv2* l_sub : subOrgs(m_myself))
+        l_subs.append(QString("<a href=\"%1item/%2\">%3</a>").arg(M1Env::INTERNAL_LINK_PREFIX).arg(l_sub->item_id())
+                          .arg(getInterp(l_sub)->inTreeDisplayText(nullptr).toHtmlEscaped()));
+    l_row("Sub-organizations", l_subs.join("<br/>"));
+    if(!l_rows.isEmpty()) l_html += QString("<table>\n%1\n</table>\n").arg(l_rows.join("\n"));
+    return l_html + contactsHtml();
+}
+
+/**
+ * @brief Edit form: name, fields and Contact IDs
+ */
+QWidget* M1MidPlane::OrgInterp::get_edit_widget(){
+    QWidget* l_panel_widget = new QWidget();
+    m_form = l_panel_widget;
+    QVBoxLayout* l_panel_layout = new QVBoxLayout(l_panel_widget);
+
+    QWidget* l_button_bar = new QWidget(l_panel_widget);
+    QHBoxLayout* l_bar_layout = new QHBoxLayout(l_button_bar);
+    l_bar_layout->setContentsMargins(0, 0, 0, 0);
+    QPushButton* l_save_btn = new QPushButton("Save", l_button_bar);
+    l_bar_layout->addWidget(l_save_btn);
+    l_bar_layout->addStretch(1);
+    l_panel_layout->addWidget(l_button_bar);
+    QObject::connect(l_save_btn, &QPushButton::clicked, this, &M1MidPlane::OrgInterp::save_org);
+
+    QGroupBox* l_box = new QGroupBox("Organization", l_panel_widget);
+    QFormLayout* l_form = new QFormLayout(l_box);
+    m_line_edits.clear();
+    m_text_edits.clear();
+    m_label_edit = new QLineEdit(m_myself->text(), l_box);
+    l_form->addRow("Name", m_label_edit);
+    // third member: long text
+    for(const auto& l_field : QList<std::tuple<M1Env::SpecialItemID, QString, bool>>{
+            {M1Env::TEI_TYPE_ATTR_SIID, "Type", false},
+            {M1Env::ORG_ROLE_SIID, "Role", false},
+            {M1Env::ORG_DESC_SIID, "Description", true},
+            {M1Env::ORG_FOUNDED_SIID, "Founded", false},
+            {M1Env::ORG_DISSOLVED_SIID, "Dissolved", false},
+            {M1Env::ORG_LOCATION_SIID, "Location", false},
+            {M1Env::ORG_IDNO_SIID, "Identifier", false},
+            {M1Env::ORG_NOTE_SIID, "Note", true},
+            // language: alternate names only. Key: TEI @xml:id used to match the <name> references to this organization
+            {M1Env::TEI_LANG_ATTR_SIID, "Language (alternate names)", false},
+            {M1Env::TEI_NAME_TERM_KEY_SIID, "Key", false}}){
+        const QString l_value = m_myself->getField(std::get<0>(l_field));
+        if(std::get<2>(l_field)){
+            QPlainTextEdit* l_edit = new QPlainTextEdit(l_value, l_box);
+            l_edit->setMaximumHeight(120);
+            l_form->addRow(std::get<1>(l_field), l_edit);
+            m_text_edits.append({std::get<0>(l_field), l_edit});
+        }
+        else{
+            QLineEdit* l_edit = new QLineEdit(l_value, l_box);
+            if(std::get<0>(l_field) == M1Env::ORG_IDNO_SIID) l_edit->setPlaceholderText("value, or TYPE: value (e.g. ISNI: 0000 0001 2188 0914)");
+            l_form->addRow(std::get<1>(l_field), l_edit);
+            m_line_edits.append({std::get<0>(l_field), l_edit});
+        }
+    }
+    l_panel_layout->addWidget(l_box);
+    l_panel_layout->addWidget(contactsBox());
+    l_panel_layout->addStretch(1);
+
+    // the form may be bigger than the edit tab
+    QScrollArea* l_scroll = new QScrollArea();
+    l_scroll->setWidgetResizable(true);
+    l_scroll->setWidget(l_panel_widget);
+    return l_scroll;
+}
+
+/**
+ * @brief Save button: name, fields and Contact IDs
+ */
+void M1MidPlane::OrgInterp::save_org(){
     if(m_form.isNull()) return;
-    M1Store::Item_lv2* l_contact = p_edge->getTarget_lv2();
+    M1Store::Transaction l_archive_tx("Save organization");
 
-    if(QMessageBox::question(m_form, "Delete Contact ID",
-                              QString("Delete %1 \"%2\"?")
-                                  .arg(ContactIdInterp::subtypeLabel(ContactIdInterp::subtypeOf(l_contact)))
-                                  .arg(l_contact->text())) != QMessageBox::Yes)
-        return;
+    const QString l_label = m_label_edit->text().trimmed();
+    if(l_label != m_myself->text()) m_myself->setText_lv1(l_label);
+    for(const auto& l_edit : m_line_edits) setOrClearField(m_myself, l_edit.first, l_edit.second->text().trimmed());
+    for(const auto& l_edit : m_text_edits) setOrClearField(m_myself, l_edit.first, l_edit.second->toPlainText().trimmed());
 
-    qCDebug(g_cat_interp_base).noquote() << "Deleting contact ID" << l_contact->dbgShort() << "from" << m_myself->dbgShort();
     saveContactRows();
-
-    p_edge->deleteEdge();
-
-    populateContacts();
-    refreshTree();
+    m_myself->updateSearchStringFromFields();
+    if(m_tree_row != nullptr) m_tree_row->performPostUpdate();
 }

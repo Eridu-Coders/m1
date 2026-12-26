@@ -688,6 +688,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
     cm_text_root = nullptr;
     cm_work = nullptr;
     cm_pending_work_authors.clear();
+    cm_pending_text_authors.clear();
     // read-only checks + header lists (<listPerson>, other lists --> lexicon categories). Throws if the file cannot be imported
     QString l_text_xml_id = preScan(p_file_path);
     // quotation marks of the inline <quote>s (imported as <q>) to be stripped, by text run
@@ -714,6 +715,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
 
     // header <monogr>: the work this text belongs to
     QString l_work_title;
+    QString l_work_subtitle;
     QString l_work_key;
     QList<std::pair<QString, QString>> l_work_authors;
 
@@ -727,6 +729,8 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
     QString l_sub_title;
     QString l_alt_title;
     QString l_author_main;
+    // (name, key) of the authors of the text: the first <author>, then those with the role "Author"
+    QList<std::pair<QString, QString>> l_text_authors;
     // cm_cur_chapter_number = 0;
     // cm_cur_sloka_number = 0;
     cm_indent = "";
@@ -753,7 +757,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
 
         // work this text belongs to (title, author(s)) --> see linkTextToWork() below
         if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "monogr")
-            readMonogr(l_xml_reader, l_work_title, l_work_key, l_work_authors);
+            readMonogr(l_xml_reader, l_work_title, l_work_subtitle, l_work_key, l_work_authors);
         // header lists (<listPerson>, <listPlace>, <list type="term">, ...) already read by preScan(). Skipped entirely so that
         // the <title>/<author> elements they contain are not mistaken for those of the text
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name.startsWith(QString("list")))
@@ -781,6 +785,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
         // text author(s) list (main = first)
         else if(l_tt == QXmlStreamReader::StartElement && l_tok_name == "author"){
             l_found_author = true;
+            const QString l_author_key = nameTermKey(l_xml_reader.attributes().value("xml:id").toString(), l_xml_reader.attributes().value("ref").toString());
 
             // QXmlStreamReader::TokenType l_tt_author = l_xml_reader.readNext();
             // if(l_tt_author != QXmlStreamReader::Characters) throw M1Env::M1Exception("<author> not followed by Characters", 1001);
@@ -810,6 +815,8 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
                     QString l_author_role = l_xml_reader.text().toString().trimmed();
 
                     cm_author_list.append(AuthorTEI(l_author_name, l_author_role));
+                    if(l_author_name.length() > 0 && (l_text_authors.isEmpty() || l_author_role.compare("Author", Qt::CaseInsensitive) == 0))
+                        l_text_authors.append({l_author_name, l_author_key});
                     qCDebug(g_cat_tei).noquote() << cm_indent << QString("<persName> author : %1 Role : %2").arg(l_author_name).arg(l_author_role);
                 }
                 else if(l_tt == QXmlStreamReader::EndElement && l_tok_name == "author"){
@@ -853,10 +860,13 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
                 return;
             }
             // + m_author_list as built above
-            create_text(l_title, l_alt_title, l_sub_title, l_author_main);
+            create_text(l_title, l_alt_title, l_sub_title, "");
+            for(const auto& l_author : std::as_const(l_text_authors))
+                // once an author is pending, the next ones are as well: their order is kept
+                if(!cm_pending_text_authors.isEmpty() || !linkTextAuthor(cm_text_root, l_author.first, l_author.second, false)) cm_pending_text_authors.append(l_author);
             // text identity (checked by preScan(): no text with this @xml:id in the graph)
             cm_text_root->setFieldEdge(l_text_xml_id, M1Env::TEI_XMLID_ATTR_SIID);
-            cm_work = linkTextToWork(cm_text_root, l_work_title, l_work_key, l_work_authors);
+            cm_work = linkTextToWork(cm_text_root, l_work_title, l_work_subtitle, l_work_key, l_work_authors);
             // lexicon folders of the work (created if needed) and its existing entries
             loadLexicon(cm_work, true);
             break; // from <teiHeader> loop
@@ -1395,6 +1405,9 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
                 cm_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         }
     cm_pending_work_authors.clear();
+    // same for the authors of the text (see linkTextAuthor())
+    for(const auto& l_author : std::as_const(cm_pending_text_authors)) linkTextAuthor(cm_text_root, l_author.first, l_author.second, true);
+    cm_pending_text_authors.clear();
 }
 
 // if(l_tt_interp != QXmlStreamReader::Characters) throw M1Env::M1Exception("<interp type=morphology> not followed by Characters", 1018);

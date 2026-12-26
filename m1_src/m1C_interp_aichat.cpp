@@ -1,7 +1,6 @@
 #include "m1C_interp_aichat.h"
 #include "m1C_interp_aichat_widgets.h"
 #include "m1C_tei_interface.h"
-#include "m1C_tei_export.h"
 #include "m1C_tei_actions.h"
 #include "m1C_interp_files.h"
 #include "m1B_lv2_item.h"
@@ -286,13 +285,13 @@ int M1MidPlane::AIChatInterp::nextCycleNumber(const Item_lv2* p_chat_log){
 QList<M1Store::Item_lv2*> M1MidPlane::AIChatInterp::cycles(const Item_lv2* p_chat_log){
     QList<Item_lv2*> l_ret;
     if(p_chat_log == nullptr) return l_ret;
-    for(Item_lv2* l_child : TEIExport::children(p_chat_log))
-        if(isCycle(l_child)) l_ret.append(l_child);
+    for(const auto& l_child : TEI_Container::teiChildren(p_chat_log))
+        if(isCycle(l_child->myself())) l_ret.append(l_child->myself());
     return l_ret;
 }
 
 /**
- * @brief The question and answer of a cycle, as TEI (see TEIExport::element())
+ * @brief The question and answer of a cycle, as TEI (see Interp::getTEIXMLVirtual())
  * @param p_cycle the cycle
  * @param p_question receives the <div type="question"> ("" if none)
  * @param p_answer receives the <div type="answer"> ("" if none)
@@ -300,11 +299,11 @@ QList<M1Store::Item_lv2*> M1MidPlane::AIChatInterp::cycles(const Item_lv2* p_cha
 void M1MidPlane::AIChatInterp::cycleParts(const Item_lv2* p_cycle, QString& p_question, QString& p_answer){
     p_question.clear();
     p_answer.clear();
-    for(const Item_lv2* l_child : TEIExport::children(p_cycle)){
-        if(!l_child->isOfType(M1Env::TEXT_DIV_SIID)) continue;
-        const QString l_type = l_child->getField(M1Env::TEI_TYPE_ATTR_SIID);
-        if(l_type == "question" && p_question.isEmpty()) p_question = TEIExport::element(l_child);
-        else if(l_type == "answer" && p_answer.isEmpty()) p_answer = TEIExport::element(l_child);
+    for(const auto& l_child : TEI_Container::teiChildren(p_cycle)){
+        if(!l_child->myself()->isOfType(M1Env::TEXT_DIV_SIID)) continue;
+        const QString l_type = l_child->myself()->getField(M1Env::TEI_TYPE_ATTR_SIID);
+        if(l_type == "question" && p_question.isEmpty()) p_question = l_child->getTEIXMLVirtual();
+        else if(l_type == "answer" && p_answer.isEmpty()) p_answer = l_child->getTEIXMLVirtual();
     }
 }
 
@@ -1244,16 +1243,17 @@ void M1MidPlane::AIChatContextFolderInterp::setLexiconElement(const Item_lv2* p_
  * @param p_warnings receives the elements that produced nothing (appended)
  * @return the TEI, "" if nothing to export
  */
-QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(const Item_lv2* p_item, const int p_indent, QSet<unsigned long long>& p_visited,
+QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(Item_lv2* p_item, const int p_indent, QSet<unsigned long long>& p_visited,
                                                                QStringList& p_warnings){
     if(p_item == nullptr || !p_item->isFullVertex() || p_visited.contains(p_item->item_id())) return QString();
     p_visited.insert(p_item->item_id());
     const QString l_indent = QString("  ").repeated(p_indent);
 
-    if(TEIExport::isTeiNode(p_item)) return l_indent + TEIExport::element(p_item, p_indent) + "\n";
+    const std::shared_ptr<Interp> l_interp = getInterp(p_item);
+    if(std::dynamic_pointer_cast<TEI_Container>(l_interp) != nullptr) return l_indent + l_interp->getTEIXMLVirtual(p_indent) + "\n";
 
     if(p_item->isOfType(M1Env::TEXT_SIID)){
-        const QString l_body = TEIExport::textBody(p_item, p_indent + 1);
+        const QString l_body = l_interp->getTEIXMLVirtual(p_indent + 1);
         if(l_body.isEmpty()) return QString();
         return QString("%1<div type=\"text\">\n%1  <head>%2</head>\n%3%1</div>\n")
             .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_body);
@@ -1262,8 +1262,8 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(const Item_lv2*
     // previous chat: its chat log only (not its own context, settings, ...)
     if(AIChatInterp::isChat(p_item)){
         QString l_cycles;
-        for(const Item_lv2* l_cycle : AIChatInterp::cycles(AIChatInterp::chatLogOf(p_item)))
-            l_cycles += l_indent + "  " + TEIExport::element(l_cycle, p_indent + 1) + "\n";
+        for(Item_lv2* l_cycle : AIChatInterp::cycles(AIChatInterp::chatLogOf(p_item)))
+            l_cycles += l_indent + "  " + getInterp(l_cycle)->getTEIXMLVirtual(p_indent + 1) + "\n";
         if(l_cycles.isEmpty()) return QString();
         return QString("%1<div type=\"chat\">\n%1  <head>AI chat: %2</head>\n%3%1</div>\n")
             .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_cycles);
@@ -1286,7 +1286,7 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(const Item_lv2*
     QString l_content;
     for(Item_lv2_iterator l_it = p_item->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
         if(!l_it.at()->isFullEdge() || l_it.at()->isDead() || !l_it.at()->isOfType(M1Env::OWNS_SIID)) continue;
-        const Item_lv2* l_child = l_it.at()->getTarget_lv2();
+        Item_lv2* l_child = l_it.at()->getTarget_lv2();
         if(l_is_work && !l_child->isOfType(M1Env::TEXT_SIID)) continue;   // lexicon folders, ...
         l_content += contextElementTei(l_child, p_indent + 1, p_visited, p_warnings);
     }
@@ -1308,7 +1308,7 @@ QString M1MidPlane::AIChatContextFolderInterp::buildContext(QStringList& p_warni
     if(l_chat != nullptr) l_visited.insert(l_chat->item_id());     // a chat never exports itself
     QString l_divs;
     int l_n = 0;
-    for(const Item_lv2* l_element : contextElements()){
+    for(Item_lv2* l_element : contextElements()){
         const QString l_tei = contextElementTei(l_element, 3, l_visited, p_warnings);
         if(l_tei.isEmpty()){
             p_warnings.append(QString("context element \"%1\" has nothing to export").arg(l_element->text()));
@@ -1338,7 +1338,7 @@ QList<M1Store::Item_lv2*> M1MidPlane::AIChatContextFolderInterp::lexiconEntries(
     const QSet<unsigned long long> l_lexicon_ids = lexiconElements();
     QList<Item_lv2*> l_entries;
     QSet<unsigned long long> l_entry_ids;
-    for(const Item_lv2* l_element : contextElements())
+    for(Item_lv2* l_element : contextElements())
         if(l_lexicon_ids.contains(l_element->item_id())){
             QSet<unsigned long long> l_lex_visited;
             collectLexicon(l_element, l_lex_visited, l_entries, l_entry_ids);
@@ -1354,7 +1354,7 @@ QList<M1Store::Item_lv2*> M1MidPlane::AIChatContextFolderInterp::lexiconEntries(
  * @param p_entries receives the entries, in order of first occurrence, without duplicates
  * @param p_entry_ids ItemIDs of p_entries (updated)
  */
-void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_item, QSet<unsigned long long>& p_visited,
+void M1MidPlane::AIChatContextFolderInterp::collectLexicon(Item_lv2* p_item, QSet<unsigned long long>& p_visited,
                                                          QList<Item_lv2*>& p_entries, QSet<unsigned long long>& p_entry_ids){
     if(p_item == nullptr || !p_item->isFullVertex() || p_visited.contains(p_item->item_id())) return;
     p_visited.insert(p_item->item_id());
@@ -1372,7 +1372,8 @@ void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_ite
                 }
     }
     QList<Item_lv2*> l_children;
-    if(TEIExport::isTeiNode(p_item) || p_item->isOfType(M1Env::TEXT_SIID)) l_children = TEIExport::children(p_item);
+    if(p_item->isOfType(M1Env::TEXT_SIID) || std::dynamic_pointer_cast<TEI_Container>(getInterp(p_item)) != nullptr)
+        for(const auto& l_child : TEI_Container::teiChildren(p_item)) l_children.append(l_child->myself());
     else if(AIChatInterp::isChat(p_item)) l_children = AIChatInterp::cycles(AIChatInterp::chatLogOf(p_item));
     else{
         const bool l_is_work = p_item->isOfType(M1Env::WORKS_SIID);
@@ -1381,7 +1382,7 @@ void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_ite
                (!l_is_work || l_it.at()->getTarget_lv2()->isOfType(M1Env::TEXT_SIID)))
                 l_children.append(l_it.at()->getTarget_lv2());
     }
-    for(const Item_lv2* l_child : l_children) collectLexicon(l_child, p_visited, p_entries, p_entry_ids);
+    for(Item_lv2* l_child : l_children) collectLexicon(l_child, p_visited, p_entries, p_entry_ids);
 }
 
 /**
@@ -1390,8 +1391,9 @@ void M1MidPlane::AIChatContextFolderInterp::collectLexicon(const Item_lv2* p_ite
  * @param p_n its number in the lexicon <div>
  * @return the <entry>
  */
-QString M1MidPlane::AIChatContextFolderInterp::entryTei(const Item_lv2* p_entry, const int p_n){
-    return TEIExport::lexiconEntry(p_entry, p_n);
+QString M1MidPlane::AIChatContextFolderInterp::entryTei(Item_lv2* p_entry, const int p_n){
+    const auto l_entry = std::dynamic_pointer_cast<LexiconEntryInterp>(getInterp(p_entry));
+    return l_entry == nullptr ? QString() : l_entry->entryTEIXML(p_n);
 }
 
 /** --------------------------------------------------------------- ChatLogInterp -------------------------------------

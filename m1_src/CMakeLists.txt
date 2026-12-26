@@ -69,8 +69,7 @@ set(PROJECT_SOURCES
         m1B_archive_describe.cpp
         m1D_rollback_panel.h
         m1D_rollback_panel.cpp
-        m1C_tei_export.h
-        m1C_tei_export.cpp
+        m1C_interp_tei_xml.cpp
         m1B_gemini.h
         m1B_gemini.cpp
         m1D_edit_panel.h

@@ -189,11 +189,11 @@ public:
 private:
     QPointer<AIChatContextWidget> m_widget;     ///< edit widget (created by get_edit_widget())
 
-    static QString contextElementTei(const M1Store::Item_lv2* p_item, const int p_indent, QSet<unsigned long long>& p_visited,
+    static QString contextElementTei(M1Store::Item_lv2* p_item, const int p_indent, QSet<unsigned long long>& p_visited,
                                      QStringList& p_warnings);
-    static void collectLexicon(const M1Store::Item_lv2* p_item, QSet<unsigned long long>& p_visited,
+    static void collectLexicon(M1Store::Item_lv2* p_item, QSet<unsigned long long>& p_visited,
                                QList<M1Store::Item_lv2*>& p_entries, QSet<unsigned long long>& p_entry_ids);
-    static QString entryTei(const M1Store::Item_lv2* p_entry, const int p_n);
+    static QString entryTei(M1Store::Item_lv2* p_entry, const int p_n);
 };
 
 /**

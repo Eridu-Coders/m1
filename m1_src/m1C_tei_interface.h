@@ -64,6 +64,25 @@ struct PersonTEI{
     QString m_death;
 };
 
+/**
+ * @brief one <orgName> of an <org>
+ */
+struct OrgNameTEI{
+    QString m_name;
+    QString m_type;             ///< @type
+    QString m_lang;             ///< @xml:lang
+};
+
+/**
+ * @brief one <org> of the header <listOrg>, with its sub-organizations (see OrgInterp for the fields of the ORGN_ nodes)
+ */
+struct OrgTEI{
+    QString m_key;                                                ///< @xml:id
+    QList<OrgNameTEI> m_names;                                    ///< first = main name, others = alternate names
+    QList<std::pair<M1Env::SpecialItemID, QString>> m_fields;     ///< field --> value (non-empty ones only)
+    QList<OrgTEI> m_sub_orgs;                                     ///< nested <org>s
+};
+
 class AuthorTEI{
 private:
     QString m_name;
@@ -187,6 +206,18 @@ private:
     static QMap<QString, PersonTEI> cm_list_person;
     /// keys of the Person nodes already created or merged with <listPerson> data during the current import
     static QSet<QString> cm_person_done;
+    /// top <org> elements of the header <listOrg>s, and index in it of the one holding each key (its own or that of a nested <org>)
+    static QList<OrgTEI> cm_list_org;
+    static QMap<QString, int> cm_org_index;
+    /// indexes (in cm_list_org) of the organizations already created or merged during the current import
+    static QSet<int> cm_org_done;
+    /// keys whose lexicon entry already got its organization (and label) during the current import
+    static QSet<QString> cm_org_entry_done;
+    /// ORGN_ nodes by NMTMK key + whether it has been filled from the existing nodes (see loadOrgCache())
+    static QMap<QString, M1Store::Item_lv2*> cm_org_by_key;
+    static bool cm_org_cache_loaded;
+    /// authors (name, key) of the current text whose Person may be created by its body: linked at the end of the import
+    static QList<std::pair<QString, QString>> cm_pending_text_authors;
     /// lexicon category of each key defined in the header lists of the current file ("term", "place", "deity", ...,
     /// see lexiconCategories()), filled by preScan()
     static QMap<QString, QString> cm_header_category;
@@ -240,9 +271,18 @@ private:
     static void loadPersonCache();
     static M1Store::Item_lv2* getPersonFromKey(const QString& p_key);
     static M1Store::Item_lv2* getPersonForAuthor(const QString& p_key);
-    static void readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_key, QList<std::pair<QString, QString>>& p_authors);
+    static OrgTEI readOrg(QXmlStreamReader& p_reader);
+    static void readListOrg(QXmlStreamReader& p_reader);
+    static void registerOrgKeys(const OrgTEI& p_org, const int p_index);
+    static void clearOrgData();
+    static void loadOrgCache();
+    static M1Store::Item_lv2* orgNode(const OrgTEI& p_org, M1Store::Item_lv2* p_parent);
+    static M1Store::Item_lv2* getOrgFromKey(const QString& p_key);
+    static bool linkTextAuthor(M1Store::Item_lv2* p_text, const QString& p_name, const QString& p_key, const bool p_last_chance);
+    static void readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_subtitle, QString& p_key,
+                           QList<std::pair<QString, QString>>& p_authors);
     static M1Store::Item_lv2* findWork(const QString& p_title, const QString& p_key);
-    static M1Store::Item_lv2* linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_key,
+    static M1Store::Item_lv2* linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_subtitle, const QString& p_key,
                                              const QList<std::pair<QString, QString>>& p_authors);
     // lexicon (per-work LEXFL folders / LEXEY entries, see m1C_tei_ancillaries.cpp)
     static const QStringList& lexiconCategories();
@@ -252,7 +292,9 @@ private:
     static void readHeaderList(QXmlStreamReader& p_reader, const QString& p_list_tag, const QString& p_category);
     static QString preScan(const QString& p_file_path);
     static void loadLexicon(M1Store::Item_lv2* p_work, bool p_create_folders);
+    static bool ownsNodeOfType(const M1Store::Item_lv2* p_entry, const M1Env::SpecialItemID p_type);
     static bool isPersonEntry(const M1Store::Item_lv2* p_entry);
+    static bool isOrgEntry(const M1Store::Item_lv2* p_entry);
     static M1Store::Item_lv2* lexiconOccurrence(M1Store::Item_lv2* p_chunk, const QString& p_key, const QString& p_lang,
                                                 const QString& p_default_category = QString());
     static QString generatedTermKey(const QString& p_text);
@@ -365,12 +407,21 @@ public:
     static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);
     static M1Store::Item_lv2* addLexiconOccurrence(M1Store::Item_lv2* p_work, M1Store::Item_lv2* p_chunk, const QString& p_key,
                                                    const QString& p_category, const QString& p_lang, const QString& p_text,
-                                                   M1Store::Item_lv2* p_person = nullptr);
+                                                   M1Store::Item_lv2* p_entity = nullptr);
     /// lexicon categories whose entries own a Person node when created from the editor (see addLexiconOccurrence())
     static bool isPersonCategory(const QString& p_category){
         return p_category == "ruler" || p_category == "scholar" || p_category == "prophet";
     }
     static M1Store::Item_lv2* existingPerson(const QString& p_key);
+    /// lexicon category whose entries own an organization node (ORGN_) and are defined in a <listOrg>
+    static const QString& orgCategory(){
+        static const QString ls_category("people");
+        return ls_category;
+    }
+    static M1Store::Item_lv2* existingOrg(const QString& p_key);
+    static bool parseOrgTei(const QString& p_key, const QString& p_org_xml, OrgTEI& p_org, QString& p_error);
+    static M1Store::Item_lv2* createOrg(const QString& p_key, const OrgTEI& p_org);
+    static void attachOrg(M1Store::Item_lv2* p_entry, M1Store::Item_lv2* p_org);
     /// editor: label of a lexicon entry after one of its occurrences changed (see updateLexiconLabel(): only if the text is longer, never for persons)
     static void updateEntryLabel(M1Store::Item_lv2* p_entry, const QString& p_text){updateLexiconLabel(p_entry, p_text);}
     static bool parsePersonTei(const QString& p_key, const QString& p_person_xml, PersonTEI& p_person, QString& p_error);

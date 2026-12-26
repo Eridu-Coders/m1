@@ -25,11 +25,12 @@ namespace TEIActions{
     void createWork(M1Store::Item_lv2* p_parent, M1UI::TreeDisplay* p_tree);
     void createText(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree);
     void addWorkAuthor(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree);
+    void createEntryOrg(M1Store::Item_lv2* p_entry, M1UI::TreeDisplay* p_tree);
     void importTeiText(M1Store::Item_lv2* p_folder, M1UI::TreeDisplay* p_tree);
     void importTeiFiles(M1Store::Item_lv2* p_folder, const QStringList& p_files, M1UI::MainWindow* p_main_window);
     QString fileNameOf(const QString& p_label);
     void exportText(M1Store::Item_lv2* p_text, M1UI::TreeDisplay* p_tree);
-    void exportWork(M1Store::Item_lv2* p_work, M1UI::TreeDisplay* p_tree);
+    void exportWork(M1Store::Item_lv2* p_work, const bool p_with_lexicon, M1UI::TreeDisplay* p_tree);
 }
 
 } // namespace M1MidPlane

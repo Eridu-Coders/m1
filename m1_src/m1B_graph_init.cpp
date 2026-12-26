@@ -149,6 +149,20 @@ M1Env::SpecialItemID M1Env::PERS_REGNAL_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::PERS_GENERATIONAL_SIID = G_NONEX_SI_ID;
 // [PERAL] Person alias(es) / pseudonym(s)
 M1Env::SpecialItemID M1Env::PERS_ALIAS_SIID = G_NONEX_SI_ID;
+// [ORGRL] Organization role(s) (TEI <org> @role)
+M1Env::SpecialItemID M1Env::ORG_ROLE_SIID = G_NONEX_SI_ID;
+// [ORGDS] Organization description (TEI <org>/<desc>)
+M1Env::SpecialItemID M1Env::ORG_DESC_SIID = G_NONEX_SI_ID;
+// [ORGFD] Organization foundation date, free text (TEI <event type="founding">)
+M1Env::SpecialItemID M1Env::ORG_FOUNDED_SIID = G_NONEX_SI_ID;
+// [ORGDD] Organization dissolution date, free text (TEI <event type="dissolution">)
+M1Env::SpecialItemID M1Env::ORG_DISSOLVED_SIID = G_NONEX_SI_ID;
+// [ORGLC] Organization location (TEI <org>/<location>)
+M1Env::SpecialItemID M1Env::ORG_LOCATION_SIID = G_NONEX_SI_ID;
+// [ORGID] Organization identifier, "TYPE: value" or "value" (TEI <org>/<idno>)
+M1Env::SpecialItemID M1Env::ORG_IDNO_SIID = G_NONEX_SI_ID;
+// [ORGNT] Organization note (TEI <org>/<note>)
+M1Env::SpecialItemID M1Env::ORG_NOTE_SIID = G_NONEX_SI_ID;
 // [MSGLK] Phone number messaging app links (W/T/S/V)
 M1Env::SpecialItemID M1Env::PHONE_MSG_LINKS_SIID = G_NONEX_SI_ID;
 // [PHNCC] Phone number country code
@@ -446,6 +460,13 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::PERS_REGNAL_SIID = M1Store::StorageStatic::getSpecialID("PERRN");
     M1Env::PERS_GENERATIONAL_SIID = M1Store::StorageStatic::getSpecialID("PERGN");
     M1Env::PERS_ALIAS_SIID = M1Store::StorageStatic::getSpecialID("PERAL");
+    M1Env::ORG_ROLE_SIID = M1Store::StorageStatic::getSpecialID("ORGRL");
+    M1Env::ORG_DESC_SIID = M1Store::StorageStatic::getSpecialID("ORGDS");
+    M1Env::ORG_FOUNDED_SIID = M1Store::StorageStatic::getSpecialID("ORGFD");
+    M1Env::ORG_DISSOLVED_SIID = M1Store::StorageStatic::getSpecialID("ORGDD");
+    M1Env::ORG_LOCATION_SIID = M1Store::StorageStatic::getSpecialID("ORGLC");
+    M1Env::ORG_IDNO_SIID = M1Store::StorageStatic::getSpecialID("ORGID");
+    M1Env::ORG_NOTE_SIID = M1Store::StorageStatic::getSpecialID("ORGNT");
     M1Env::PHONE_MSG_LINKS_SIID = M1Store::StorageStatic::getSpecialID("MSGLK");
     M1Env::PHONE_COUNTRY_CODE_SIID = M1Store::StorageStatic::getSpecialID("PHNCC");
     M1Env::AICHAT_PRELAUNCH_SIID = M1Store::StorageStatic::getSpecialID("AICPL");
@@ -750,6 +771,13 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PERS_REGNAL_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PERRN"), 4, 16, QChar('0')).arg("PERRN");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PERS_GENERATIONAL_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PERGN"), 4, 16, QChar('0')).arg("PERGN");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PERS_ALIAS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PERAL"), 4, 16, QChar('0')).arg("PERAL");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_ROLE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGRL"), 4, 16, QChar('0')).arg("ORGRL");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_DESC_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGDS"), 4, 16, QChar('0')).arg("ORGDS");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_FOUNDED_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGFD"), 4, 16, QChar('0')).arg("ORGFD");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_DISSOLVED_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGDD"), 4, 16, QChar('0')).arg("ORGDD");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_LOCATION_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGLC"), 4, 16, QChar('0')).arg("ORGLC");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_IDNO_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGID"), 4, 16, QChar('0')).arg("ORGID");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_NOTE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGNT"), 4, 16, QChar('0')).arg("ORGNT");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_MSG_LINKS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("MSGLK"), 4, 16, QChar('0')).arg("MSGLK");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_COUNTRY_CODE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PHNCC"), 4, 16, QChar('0')).arg("PHNCC");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_PRELAUNCH_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICPL"), 4, 16, QChar('0')).arg("AICPL");
@@ -7808,11 +7836,32 @@ void M1Env::GraphInit::v_01_to_02(){
 }
 
 /**
+ * @brief graph upgrade from version 2 to version 3
+ */
+void M1Env::GraphInit::v_02_to_03(){
+    // Organization role(s) (TEI <org> @role)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGRL", nullptr, "Organization role");
+    // Organization description (TEI <org>/<desc>)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGDS", nullptr, "Organization description");
+    // Organization foundation date, free text (TEI <event type="founding">)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGFD", nullptr, "Foundation date");
+    // Organization dissolution date, free text (TEI <event type="dissolution">)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGDD", nullptr, "Dissolution date");
+    // Organization location (TEI <org>/<location>)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGLC", nullptr, "Organization location");
+    // Organization identifier, "TYPE: value" or "value" (TEI <org>/<idno>)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGID", nullptr, "Organization identifier");
+    // Organization note (TEI <org>/<note>)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "ORGNT", nullptr, "Organization note");
+}
+
+/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
         case 1: v_01_to_02(); break;
+        case 2: v_02_to_03(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7905,6 +7954,13 @@ int M1Env::GraphInit::refresh_icon_paths(){
     if(M1Store::StorageStatic::setIconPath("PERRN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("PERGN", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("PERAL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGRL", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGDS", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGFD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGDD", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGLC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGID", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("ORGNT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("MSGLK", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("PHNCC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH)) l_changed++;

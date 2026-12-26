@@ -17,6 +17,8 @@
 #include <QFormLayout>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QHash>
+#include <QSet>
 
 #include <memory>
 #include <functional>
@@ -171,6 +173,8 @@ public:
      * dialogs; its main window is refreshed after a change of the graph)
      */
     using ContextActionProvider = std::function<void(QMenu&, const std::shared_ptr<Interp>&, M1UI::TreeDisplay*)>;
+    /// (file @xml:id, TEI document) pairs: the lexicon files of a work (see getTEIXML())
+    using TEIFileList = QList<QPair<QString, QString>>;
 private:
     static std::map<M1Env::ItemID, std::shared_ptr<Interp>> cm_interp_map;
     /// see registerContextActions()
@@ -195,6 +199,9 @@ protected:
     // virtual QString getHtmlVirtual(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString dbgOneLinerVirtual();
+
+    virtual QString teiDocument(QStringList& p_warnings);
+    virtual TEIFileList teiLexiconFiles();
 public:
     static void init();
     static void startupTasks();
@@ -216,10 +223,14 @@ public:
     virtual bool keepInCache(){return false;}
     virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);
 
-    bool isEmpty(){return m_myself == nullptr;}
     QString getHtml(const M1Store::Item_lv2* p_edge);
     QString debugHtml(const M1Store::Item_lv2* p_edge);
+
+    QString getTEIXML(const bool p_with_lexicon = false, TEIFileList* p_lexicon_files = nullptr, QStringList* p_warnings = nullptr);
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+
     void setParent(M1UI::TreeRow* p_tree_row){m_tree_row = p_tree_row;}
+    bool isEmpty(){return m_myself == nullptr;}
 
     virtual QWidget *get_edit_widget();
     virtual bool displayOpenClose(){ return true; }
@@ -286,6 +297,10 @@ public:
     // virtual QString baseText();
 };
 
+class TextInterp;
+class TEI_Container;
+class LexiconEntryInterp;
+
 /**
  * @brief Interp for work nodes (WORKS): label preceded by the author name(s) in brackets, like TextInterp
  */
@@ -297,6 +312,11 @@ public:
     WorkInterp(M1Store::Item_lv2* p_myself);
     virtual QString className() {return "WorkInterp";}
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    QList<std::shared_ptr<TextInterp>> texts() const;
+protected:
+    virtual TEIFileList teiLexiconFiles();
+public:
     virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree);
 };
 
@@ -324,6 +344,12 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     // virtual void paintEvent(QPaintEvent* p_event);
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    QList<std::shared_ptr<LexiconEntryInterp>> lexiconEntries() const;
+protected:
+    virtual QString teiDocument(QStringList& p_warnings);
+private:
+    QString teiTextContent(const int p_indent) const;
 };
 
 class RoleInterp : public Interp{
@@ -578,42 +604,59 @@ public:
 };
 
 /**
- * @brief Interp for Person nodes (PERSN) with name fields (PERHN, PERFN, PERMN, PERPN, PERNN, PERLN, PERTB, PERTL),
- * birth/death dates (PERBN, PERDN) and owned Contact IDs
+ * @brief Base of the Interps for nodes owning Contact IDs (CTCID): persons and organizations. Contact ID part of their edit
+ * form and of their HTML. The Contact IDs are never exported as TEI
  */
-class PersonInterp : public Interp{
+class ContactOwnerInterp : public Interp{
     Q_OBJECT
 private:
     /// widgets of one contact ID row of the edit form
     struct ContactRow{
         M1Store::Item_lv2* m_contact = nullptr;
-        M1Store::Item_lv2* m_edge = nullptr;     ///< OWNS edge from this person to the contact
+        M1Store::Item_lv2* m_edge = nullptr;     ///< OWNS edge from this node to the contact
         QLineEdit* m_value = nullptr;
         QComboBox* m_country = nullptr;          ///< phone numbers only
         QList<QCheckBox*> m_msg_links;           ///< phone numbers only (W, T, S, V)
     };
 
-    QPointer<QWidget> m_form;
+    QVBoxLayout* m_contacts_layout = nullptr;
+    QComboBox* m_new_contact_type = nullptr;
+    std::vector<ContactRow> m_contact_rows;
+
+    void populateContacts();
+    void refreshTree();
+protected:
+    QPointer<QWidget> m_form;                    ///< the edit form (set by get_edit_widget() before contactsBox())
+
+    ContactOwnerInterp(M1Store::Item_lv2* p_myself);
+    QWidget* contactsBox();
+    void saveContactRows();
+    QString contactsHtml() const;
+public slots:
+    void add_contact();
+    void delete_contact(M1Store::Item_lv2* p_edge);
+};
+
+/**
+ * @brief Interp for Person nodes (PERSN) with name fields (PERHN, PERFN, PERMN, PERPN, PERNN, PERLN, PERTB, PERTL),
+ * birth/death dates (PERBN, PERDN) and owned Contact IDs
+ */
+class PersonInterp : public ContactOwnerInterp{
+    Q_OBJECT
+private:
     QLineEdit* m_label_edit = nullptr;
     QList<std::pair<M1Env::SpecialItemID, QLineEdit*>> m_name_edits;
     QFormLayout* m_names_layout = nullptr;
     QList<QWidget*> m_full_only_edits;           ///< edits hidden in "short" mode (all but first/middle/last names)
     QPushButton* m_mode_btn = nullptr;
     static bool cm_full_mode;                    ///< last mode chosen (short/full), shared by all person forms
-    QVBoxLayout* m_contacts_layout = nullptr;
-    QComboBox* m_new_contact_type = nullptr;
-    std::vector<ContactRow> m_contact_rows;
 
     QString namesText() const{return namesText(m_myself);}
     static QString localizedDates(const QString& p_text);
+    static QString persNameTEIXML(const M1Store::Item_lv2* p_person, const QString& p_attributes);
 public:
     static QString namesText(const M1Store::Item_lv2* p_person);
     static QString shortName(const M1Store::Item_lv2* p_person);
-private:
-    void populateContacts();
-    void saveContactRows();
-    void refreshTree();
-public:
     static PersonInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
 
     PersonInterp(M1Store::Item_lv2* p_myself);
@@ -621,11 +664,43 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QWidget* get_edit_widget();
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    QString personTEIXML(const QString& p_key, const QString& p_type, const int p_indent) const;
 public slots:
     void save_person();
     void toggle_mode(bool p_full);
-    void add_contact();
-    void delete_contact(M1Store::Item_lv2* p_edge);
+};
+
+/**
+ * @brief Interp for organizations (ORGN_), as described by a TEI <org>: name = label of the node, key (NMTMK), type (TETYP),
+ * role (ORGRL), description (ORGDS), foundation / dissolution dates (ORGFD, ORGDD), location (ORGLC), identifier (ORGID),
+ * note (ORGNT), and owned Contact IDs
+ *
+ * - sub-organizations: ORGN_ nodes owned (OWNS) by the organization, at any depth
+ * - alternate names: ORGN_ nodes without key, linked by EQV_1 (as for persons): label = the name, TETYP = @type, TELNG = @xml:lang
+ */
+class OrgInterp : public ContactOwnerInterp{
+    Q_OBJECT
+private:
+    QLineEdit* m_label_edit = nullptr;
+    QList<std::pair<M1Env::SpecialItemID, QLineEdit*>> m_line_edits;
+    QList<std::pair<M1Env::SpecialItemID, QPlainTextEdit*>> m_text_edits;
+public:
+    static OrgInterp* getOneIfMatch(M1Store::Item_lv2* p_myself);
+    static QString displayName(const M1Store::Item_lv2* p_org);
+    static QList<M1Store::Item_lv2*> subOrgs(const M1Store::Item_lv2* p_org);
+    static QList<M1Store::Item_lv2*> alternateNames(const M1Store::Item_lv2* p_org);
+    static M1Store::Item_lv2* topOrg(M1Store::Item_lv2* p_org);
+
+    OrgInterp(M1Store::Item_lv2* p_myself);
+    virtual QString className() {return "OrgInterp";}
+    virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
+    virtual QString getHtmlVirtual();
+    virtual QWidget* get_edit_widget();
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    QString orgTEIXML(const QHash<M1Env::ItemID, QString>& p_keys, const int p_indent, QSet<M1Env::ItemID>& p_visited) const;
+public slots:
+    void save_org();
 };
 
 /**
@@ -690,6 +765,15 @@ public:
     QString occurrencesHtml(int p_start);
     virtual bool internalLink(const QString& p_action, const QStringList& p_args, QString& p_element_id, QString& p_html);
     virtual QWidget* get_edit_widget();
+    virtual void addContextActions(QMenu& p_menu, M1UI::TreeDisplay* p_tree);
+
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    QString entryTEIXML(const int p_n, const QString* p_source = nullptr) const;
+    QStringList senseSources() const;
+    QString category() const;
+    QString lemma() const;
+    M1Store::Item_lv2* ownedOfType(const M1Env::SpecialItemID p_type) const;
+    static QString headerListsTEIXML(const QList<std::shared_ptr<LexiconEntryInterp>>& p_entries, const int p_indent);
 public slots:
     void save_entry();
     void add_sense();
@@ -704,8 +788,22 @@ private:
     std::shared_ptr<Interp> m_heading;
 protected:
     void initialize();
+
+    // TEI XML (see m1C_interp_tei_xml.cpp)
+    virtual QString teiTag() const = 0;
+    virtual QString teiAttributes() const;
+    /// structural nodes hold no text of their own: even their chunk children (<head>, <lg>, ...) go on lines of their own
+    virtual bool teiIsStructural() const {return false;}
+    /// false for the children that are not part of the TEI text (e.g. headings generated by the importer)
+    virtual bool teiExportsChild(const std::shared_ptr<TEI_Container>& p_child) const {return true;}
+    QString teiContent(const int p_indent) const;
 public:
     TEI_Container(M1Store::Item_lv2* p_myself);
+    /// block nodes are written on a line of their own; the others (chunks) are joined with their PCTLF/PCTRT fields
+    virtual bool teiIsBlock() const {return true;}
+    static QList<std::shared_ptr<TEI_Container>> teiChildren(const M1Store::Item_lv2* p_node);
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    virtual void collectLexiconEntries(QList<std::shared_ptr<LexiconEntryInterp>>& p_entries, QSet<M1Env::ItemID>& p_ids) const;
     // virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     // virtual QString getHtmlVirtual();
     virtual QString baseText();
@@ -736,6 +834,10 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const;
+    virtual bool teiIsStructural() const {return true;}
+    virtual bool teiExportsChild(const std::shared_ptr<TEI_Container>& p_child) const;
 };
 
 /**
@@ -752,6 +854,8 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "p";}
 };
 
 /**
@@ -776,6 +880,12 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const;
+public:
+    virtual bool teiIsBlock() const {return false;}
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
+    virtual void collectLexiconEntries(QList<std::shared_ptr<LexiconEntryInterp>>& p_entries, QSet<M1Env::ItemID>& p_ids) const;
 };
 
 class TEI_TableInterp : public TEI_Container{
@@ -789,6 +899,10 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "table";}
+    virtual bool teiIsStructural() const {return true;}
+    virtual QString teiAttributes() const;
 };
 
 class TEI_RowInterp : public TEI_Container{
@@ -802,6 +916,10 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "row";}
+    virtual bool teiIsStructural() const {return true;}
+    virtual QString teiAttributes() const;
 };
 class TEI_CellInterp : public TEI_Container{
     Q_OBJECT
@@ -813,6 +931,8 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "cell";}
 };
 
 class TEI_FigureInterp : public TEI_Container{
@@ -826,6 +946,11 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "figure";}
+    virtual bool teiIsStructural() const {return true;}
+public:
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
 };
 
 class TEI_QuoteInterp : public TEI_Container{
@@ -840,6 +965,8 @@ public:
     virtual QString getHtmlVirtual();
     virtual QString baseText();
     QString baseTextStyled(const QString& p_extra_style);
+protected:
+    virtual QString teiTag() const {return "quote";}
 };
 
 /// <eg xml:space="preserve">: preformatted block, displayed like a paragraph-level <quote> but upright, line breaks kept
@@ -854,6 +981,10 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "eg";}
+public:
+    virtual QString getTEIXMLVirtual(const int p_indent = 0);
 };
 
 class TEI_ListInterp : public TEI_Container{
@@ -867,6 +998,10 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "list";}
+    virtual bool teiIsStructural() const {return true;}
+    virtual QString teiAttributes() const;
 };
 
 class TEI_ItemInterp : public TEI_Container{
@@ -880,6 +1015,8 @@ public:
     virtual QString inTreeDisplayText(const M1Store::Item_lv2* p_edge);
     virtual QString getHtmlVirtual();
     virtual QString baseText();
+protected:
+    virtual QString teiTag() const {return "item";}
 };
 } // namespace M1MidPlane
 #endif // INTERP_H

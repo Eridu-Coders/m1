@@ -488,6 +488,15 @@ g_special_vertices = [
     [1, 'PERRN', 'Regnal number',             ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_REGNAL_SIID', None,           'Person regnal / generational number (XIV, Jr., ...)'],
     [1, 'PERGN', 'Generational suffix',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_GENERATIONAL_SIID', None,     'Person generational suffix (Jr., Sr., II, ...) displayed after the last name'],
     [1, 'PERAL', 'Alias(es)',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PERS_ALIAS_SIID', None,            'Person alias(es) / pseudonym(s)'],
+    # --------------------------- Organization fields (ORGN_) -------------
+    # name = node label; type, key and language: TETYP, NMTMK and TELNG
+    [3, 'ORGRL', 'Organization role',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_ROLE_SIID',             None,  'Organization role(s) (TEI <org> @role)'],
+    [3, 'ORGDS', 'Organization description', ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_DESC_SIID',             None,  'Organization description (TEI <org>/<desc>)'],
+    [3, 'ORGFD', 'Foundation date',          ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_FOUNDED_SIID',          None,  'Organization foundation date, free text (TEI <event type="founding">)'],
+    [3, 'ORGDD', 'Dissolution date',         ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_DISSOLVED_SIID',        None,  'Organization dissolution date, free text (TEI <event type="dissolution">)'],
+    [3, 'ORGLC', 'Organization location',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_LOCATION_SIID',         None,  'Organization location (TEI <org>/<location>)'],
+    [3, 'ORGID', 'Organization identifier',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_IDNO_SIID',             None,  'Organization identifier, "TYPE: value" or "value" (TEI <org>/<idno>)'],
+    [3, 'ORGNT', 'Organization note',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_NOTE_SIID',             None,  'Organization note (TEI <org>/<note>)'],
     # --------------------------- Contact ID fields -----------------------
     [1, 'MSGLK', 'Messaging app links',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_MSG_LINKS_SIID', None,       'Phone number messaging app links (W/T/S/V)'],
     [1, 'PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
