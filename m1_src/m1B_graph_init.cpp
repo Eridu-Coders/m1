@@ -163,6 +163,8 @@ M1Env::SpecialItemID M1Env::ORG_LOCATION_SIID = G_NONEX_SI_ID;
 M1Env::SpecialItemID M1Env::ORG_IDNO_SIID = G_NONEX_SI_ID;
 // [ORGNT] Organization note (TEI <org>/<note>)
 M1Env::SpecialItemID M1Env::ORG_NOTE_SIID = G_NONEX_SI_ID;
+// [TEIID] GUID of a TEI <div>, <p>, <head>, <quote>, <figure>, <row> or <item> (its @xml:id without the leading _)
+M1Env::SpecialItemID M1Env::TEI_GUID_SIID = G_NONEX_SI_ID;
 // [MSGLK] Phone number messaging app links (W/T/S/V)
 M1Env::SpecialItemID M1Env::PHONE_MSG_LINKS_SIID = G_NONEX_SI_ID;
 // [PHNCC] Phone number country code
@@ -467,6 +469,7 @@ void M1Env::GraphInit::set_pseudo_constants(){
     M1Env::ORG_LOCATION_SIID = M1Store::StorageStatic::getSpecialID("ORGLC");
     M1Env::ORG_IDNO_SIID = M1Store::StorageStatic::getSpecialID("ORGID");
     M1Env::ORG_NOTE_SIID = M1Store::StorageStatic::getSpecialID("ORGNT");
+    M1Env::TEI_GUID_SIID = M1Store::StorageStatic::getSpecialID("TEIID");
     M1Env::PHONE_MSG_LINKS_SIID = M1Store::StorageStatic::getSpecialID("MSGLK");
     M1Env::PHONE_COUNTRY_CODE_SIID = M1Store::StorageStatic::getSpecialID("PHNCC");
     M1Env::AICHAT_PRELAUNCH_SIID = M1Store::StorageStatic::getSpecialID("AICPL");
@@ -778,6 +781,7 @@ void M1Env::GraphInit::dbg_dump_pseudo_constants(){
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_LOCATION_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGLC"), 4, 16, QChar('0')).arg("ORGLC");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_IDNO_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGID"), 4, 16, QChar('0')).arg("ORGID");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::ORG_NOTE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("ORGNT"), 4, 16, QChar('0')).arg("ORGNT");
+    qCDebug(g_cat_silence) << QString("0x%1 M1Env::TEI_GUID_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("TEIID"), 4, 16, QChar('0')).arg("TEIID");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_MSG_LINKS_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("MSGLK"), 4, 16, QChar('0')).arg("MSGLK");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::PHONE_COUNTRY_CODE_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("PHNCC"), 4, 16, QChar('0')).arg("PHNCC");
     qCDebug(g_cat_silence) << QString("0x%1 M1Env::AICHAT_PRELAUNCH_SIID <-- %2").arg(M1Store::StorageStatic::getSpecialID("AICPL"), 4, 16, QChar('0')).arg("AICPL");
@@ -7856,12 +7860,21 @@ void M1Env::GraphInit::v_02_to_03(){
 }
 
 /**
+ * @brief graph upgrade from version 3 to version 4
+ */
+void M1Env::GraphInit::v_03_to_04(){
+    // GUID of a TEI <div>, <p>, <head>, <quote>, <figure>, <row> or <item> (its @xml:id without the leading _)
+    M1Store::StorageStatic::getNewSpecialNoItem(SI_IS_TYPE | SI_FIELD_TYPE, "TEIID", nullptr, "TEI GUID");
+}
+
+/**
  * @brief performs the single upgrade step from version p_from_version to p_from_version + 1
  */
 void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
     switch(p_from_version){
         case 1: v_01_to_02(); break;
         case 2: v_02_to_03(); break;
+        case 3: v_03_to_04(); break;
         default: qFatal("GraphInit::upgrade_step(): no upgrade from version %u", p_from_version);
     }
 }
@@ -7871,6 +7884,8 @@ void M1Env::GraphInit::upgrade_step(unsigned int p_from_version){
  */
 void M1Env::GraphInit::data_migration_step(unsigned int p_to_version){
     switch(p_to_version){
+        case 4: M1Store::StorageStatic::runRegisteredMigration(4);
+            break;
         default: break;
     }
 }
@@ -7961,6 +7976,7 @@ int M1Env::GraphInit::refresh_icon_paths(){
     if(M1Store::StorageStatic::setIconPath("ORGLC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ORGID", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("ORGNT", M1Env::UNKOWN_ICON_PATH)) l_changed++;
+    if(M1Store::StorageStatic::setIconPath("TEIID", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("MSGLK", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("PHNCC", M1Env::UNKOWN_ICON_PATH)) l_changed++;
     if(M1Store::StorageStatic::setIconPath("AICPL", M1Env::AICHAT_PRELAUNCH_ICON_PATH)) l_changed++;

@@ -163,6 +163,8 @@ extern M1Env::SpecialItemID ORG_LOCATION_SIID;
 extern M1Env::SpecialItemID ORG_IDNO_SIID;
 // [ORGNT] Organization note (TEI <org>/<note>)
 extern M1Env::SpecialItemID ORG_NOTE_SIID;
+// [TEIID] GUID of a TEI <div>, <p>, <head>, <quote>, <figure>, <row> or <item> (its @xml:id without the leading _)
+extern M1Env::SpecialItemID TEI_GUID_SIID;
 // [MSGLK] Phone number messaging app links (W/T/S/V)
 extern M1Env::SpecialItemID PHONE_MSG_LINKS_SIID;
 // [PHNCC] Phone number country code
@@ -571,7 +573,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
 
 
     /// latest graph version (highest version number in g_special_vertices / g_vertices of gen_graph_init.py)
-    const unsigned int GRAPH_LATEST_VERSION = 3;
+    const unsigned int GRAPH_LATEST_VERSION = 4;
 
     class GraphInit{
         public:
@@ -580,6 +582,7 @@ extern M1Env::SpecialItemID NT_SP_SIID;
             static void init_base();
             static void v_01_to_02();
             static void v_02_to_03();
+            static void v_03_to_04();
             static void upgrade_step(unsigned int p_from_version);
             static int refresh_icon_paths();
             static void data_migration_step(unsigned int p_to_version);

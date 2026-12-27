@@ -106,17 +106,51 @@ QList<std::shared_ptr<M1MidPlane::TEI_Container>> M1MidPlane::TEI_Container::tei
 
 /**
  * @brief The attributes of the element, from the attribute fields, each preceded by a space (escaped, in a fixed order)
+ *
+ * @xml:id: "_" + GUID for the elements having one (see TEIInterface::isGuidTag()), TEXID field for the others, none for <name>,
+ * <term> and <author>, whose key is in @ref (their @xml:id is in the header lists)
  * @return the attributes, "" if none
  */
 QString M1MidPlane::TEI_Container::teiAttributes() const{
     static const QList<QPair<const char*, const M1Env::SpecialItemID*>> ls_attr_fields = {
         {"type", &M1Env::TEI_TYPE_ATTR_SIID}, {"n", &M1Env::TEI_N_ATTR_SIID}, {"place", &M1Env::TEI_PLACE_ATTR_SIID},
         {"rend", &M1Env::TEI_REND_ATTR_SIID}, {"level", &M1Env::TEI_LEVEL_ATTR_SIID}, {"when", &M1Env::TEI_WHEN_ATTR_SIID},
-        {"unit", &M1Env::TEI_UNIT_ATTR_SIID}, {"target", &M1Env::TEI_TARGET_ATTR_SIID}, {"xml:lang", &M1Env::TEI_LANG_ATTR_SIID},
-        {"xml:id", &M1Env::TEI_XMLID_ATTR_SIID}, {"ref", &M1Env::TEI_REF_ATTR_SIID}};
+        {"unit", &M1Env::TEI_UNIT_ATTR_SIID}, {"target", &M1Env::TEI_TARGET_ATTR_SIID}, {"xml:lang", &M1Env::TEI_LANG_ATTR_SIID}};
     QString l_ret;
     for(const auto& l_pair : ls_attr_fields) l_ret += attributeOf(l_pair.first, m_myself->getField(*l_pair.second));
-    return l_ret;
+
+    const QString l_tag = m_myself->isOfType(M1Env::TEXT_CHUNK_SIID) ? m_myself->getField(M1Env::TEI_TAG_NAME_SIID) : QString();
+    const bool l_keyed = TEIInterface::isKeyedTag(l_tag);
+    if(TEIInterface::guidTagOf(m_myself).length() > 0) l_ret += teiGuidAttribute();
+    else if(!l_keyed) l_ret += attributeOf("xml:id", m_myself->getField(M1Env::TEI_XMLID_ATTR_SIID));
+    QString l_ref = m_myself->getField(M1Env::TEI_REF_ATTR_SIID);
+    const QString l_key = l_keyed && cm_without_ids == 0 ? m_myself->getField(M1Env::TEI_NAME_TERM_KEY_SIID) : QString();
+    if(l_key.length() > 0) l_ref = "#" + l_key;
+    return l_ret + attributeOf("ref", l_ref);
+}
+
+/**
+ * @brief @xml:id of an element having a GUID ("_" + GUID), preceded by a space
+ */
+QString M1MidPlane::TEI_Container::teiGuidAttribute() const{
+    const QString l_guid = cm_without_ids > 0 ? QString() : m_myself->getField(M1Env::TEI_GUID_SIID);
+    return attributeOf("xml:id", l_guid.isEmpty() ? QString() : "_" + l_guid);
+}
+
+/**
+ * @brief The <name>/<term>/<author> chunks of the subtree having a key, the node itself included, in document order
+ */
+void M1MidPlane::TEI_Container::collectKeyedChunks(QList<KeyedChunk>& p_chunks) const{
+    if(m_myself->isOfType(M1Env::TEXT_CHUNK_SIID)){
+        const QString l_tag = m_myself->getField(M1Env::TEI_TAG_NAME_SIID);
+        const QString l_key = TEIInterface::isKeyedTag(l_tag) ? m_myself->getField(M1Env::TEI_NAME_TERM_KEY_SIID) : QString();
+        if(l_key.length() > 0){
+            QString l_text = m_myself->text();
+            if(l_text.startsWith("[" + l_tag + "]")) l_text = l_text.mid(l_tag.length() + 2);
+            p_chunks.append(KeyedChunk{l_tag, m_myself->getField(M1Env::TEI_TYPE_ATTR_SIID), l_key, l_text.simplified()});
+        }
+    }
+    for(const auto& l_child : teiChildren(m_myself)) l_child->collectKeyedChunks(p_chunks);
 }
 
 /**
@@ -246,11 +280,13 @@ QString M1MidPlane::TEI_ListInterp::teiAttributes() const{
 }
 
 /**
- * @brief The node stands for both <figure> and its <graphic>, which gets the attributes
+ * @brief The node stands for both <figure> and its <graphic>, which gets the attributes other than the GUID
  */
 QString M1MidPlane::TEI_FigureInterp::getTEIXMLVirtual(const int p_indent){
-    return QString("<figure><graphic url=\"%1\"%2/>%3</figure>")
-        .arg(m_myself->getField(M1Env::TEI_GRAPHIC_SIID).toHtmlEscaped(), teiAttributes(), teiContent(p_indent));
+    // the GUID is that of the <figure>
+    const QString l_guid = teiGuidAttribute();
+    return QString("<figure%1><graphic url=\"%2\"%3/>%4</figure>")
+        .arg(l_guid, m_myself->getField(M1Env::TEI_GRAPHIC_SIID).toHtmlEscaped(), teiAttributes().remove(l_guid), teiContent(p_indent));
 }
 
 /**
@@ -308,7 +344,7 @@ QList<std::shared_ptr<M1MidPlane::LexiconEntryInterp>> M1MidPlane::TextInterp::l
 QString M1MidPlane::TextInterp::teiDocument(QStringList& p_warnings){
     QString l_xml_id = m_myself->getField(M1Env::TEI_XMLID_ATTR_SIID);
     if(l_xml_id.isEmpty()){
-        l_xml_id = QString("m1_text_%1").arg(m_myself->item_id());
+        l_xml_id = TEIInterface::compositeTextKey(QString("m1_text_%1").arg(m_myself->item_id()));
         p_warnings.append(QString("\"%1\" has no @xml:id: \"%2\" used instead").arg(m_myself->text(), l_xml_id));
     }
     M1Store::Item_lv2* l_work = TEIInterface::workOf(m_myself);
@@ -332,6 +368,7 @@ QString M1MidPlane::TextInterp::teiDocument(QStringList& p_warnings){
                             .arg(attributeOf("ref", l_key.isEmpty() ? QString() : "#" + l_key), l_name.toHtmlEscaped());
         }
 
+    const QString l_lists = LexiconEntryInterp::headerListsTEIXML(lexiconEntries(), 4);
     return QString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                    "<TEI xmlns=\"http://www.tei-c.org/ns/1.0\">\n"
                    "  <teiHeader>\n"
@@ -347,7 +384,79 @@ QString M1MidPlane::TextInterp::teiDocument(QStringList& p_warnings){
                    "  </text>\n"
                    "</TEI>\n")
         .arg(l_titles, l_work == nullptr ? QString() : indentOf(4) + getInterp(l_work)->getTEIXMLVirtual(4) + "\n",
-             LexiconEntryInterp::headerListsTEIXML(lexiconEntries(), 4), teiTextContent(2));
+             l_lists + otherDefinitionsTEIXML(l_lists, {m_myself, l_work}, TEI_Container::teiChildren(m_myself), 4), teiTextContent(2));
+}
+
+/**
+ * @brief A minimal <person>: its name only, split into forename(s) and surname if the key begins with the last word of the name
+ * ("REIMEN_Nicolas" / "Nicolas Reimen"), all in the surname otherwise. Same rule in update_tei_ids.py
+ */
+static QString minimalPersonTEIXML(const QString& p_key, const QString& p_name, const int p_indent){
+    static const QRegularExpression ls_re_sep("[-_]");
+    const QString l_name = p_name.simplified();
+    QString l_last = l_name.section(' ', -1);
+    QString l_first = l_name.section(' ', 0, -2);
+    if(l_first.isEmpty() || p_key.section(ls_re_sep, 0, 0).compare(l_last, Qt::CaseInsensitive) != 0){
+        l_first.clear();
+        l_last = l_name;
+    }
+    return QString("%1<person xml:id=\"%2\"><persName>%3<surname>%4</surname></persName></person>\n")
+        .arg(indentOf(p_indent), p_key.toHtmlEscaped(),
+             l_first.isEmpty() ? QString() : QString("<forename type=\"first\">%1</forename> ").arg(l_first.toHtmlEscaped()), l_last.toHtmlEscaped());
+}
+
+/**
+ * @brief The header lists defining the keys which are not those of lexicon entries of the text: authors of the text and of its
+ * work, cited authors and terms or names without a lexicon entry (e.g. in AI chats). Every @ref of the file is thus defined
+ * @param p_defined XML holding the keys already defined in the file (@xml:id): lists made from the lexicon entries, <entry>s
+ * @param p_owners the text and its work, whose authors are to be defined (nullptrs allowed)
+ * @param p_nodes the body nodes whose keys are to be defined
+ * @param p_indent indentation level
+ * @return the lists (indented lines), "" if none
+ */
+QString M1MidPlane::TextInterp::otherDefinitionsTEIXML(const QString& p_defined, const QList<const M1Store::Item_lv2*>& p_owners,
+                                                      const QList<std::shared_ptr<TEI_Container>>& p_nodes, const int p_indent){
+    static const QRegularExpression ls_re_id("xml:id=\"([^\"]*)\"");
+    QSet<QString> l_defined;
+    for(QRegularExpressionMatchIterator l_it = ls_re_id.globalMatch(p_defined); l_it.hasNext();) l_defined.insert(l_it.next().captured(1));
+    auto l_new = [&l_defined](const QString& p_key){
+        if(p_key.isEmpty() || l_defined.contains(p_key.toHtmlEscaped())) return false;
+        l_defined.insert(p_key.toHtmlEscaped());
+        return true;
+    };
+
+    QString l_persons;
+    for(const M1Store::Item_lv2* l_owner : p_owners){
+        if(l_owner == nullptr) continue;
+        for(M1Store::Item_lv2_iterator l_it = l_owner->getIteratorTop(); !l_it.beyondEnd(); l_it.next()){
+            if(!l_it.at()->isFullEdge() || l_it.at()->isDead() || !l_it.at()->isOfType(M1Env::TEXT_WRITTEN_BY_SIID)) continue;
+            M1Store::Item_lv2* l_author = l_it.at()->getTarget_lv2();
+            const QString l_key = l_author->getField(M1Env::TEI_NAME_TERM_KEY_SIID);
+            if(!l_new(l_key)) continue;
+            QString l_xml;
+            if(auto l_person = std::dynamic_pointer_cast<PersonInterp>(getInterp(l_author))) l_xml = l_person->personTEIXML(l_key, QString(), p_indent + 1);
+            l_persons += l_xml.isEmpty() ? minimalPersonTEIXML(l_key, QString(l_author->text()).trimmed().isEmpty() ? l_key : QString(l_author->text()), p_indent + 1)
+                                         : indentOf(p_indent + 1) + l_xml + "\n";
+        }
+    }
+
+    QList<TEI_Container::KeyedChunk> l_chunks;
+    for(const auto& l_node : p_nodes) l_node->collectKeyedChunks(l_chunks);
+    QMap<QString, QString> l_items;     // category --> items
+    for(const auto& l_chunk : std::as_const(l_chunks)){
+        const QString l_category = l_chunk.m_tag == "term" ? QString("term") : l_chunk.m_type;
+        if(l_chunk.m_tag != "author" && !TEIInterface::lexiconCategoryList().contains(l_category)) continue;
+        if(!l_new(l_chunk.m_key)) continue;
+        if(l_chunk.m_tag == "author") l_persons += minimalPersonTEIXML(l_chunk.m_key, l_chunk.m_text, p_indent + 1);
+        else l_items[l_category] += QString("%1<item><%2 xml:id=\"%3\">%4</%2></item>\n")
+                                        .arg(indentOf(p_indent + 1), l_chunk.m_tag, l_chunk.m_key.toHtmlEscaped(), l_chunk.m_text.toHtmlEscaped());
+    }
+
+    QString l_ret;
+    if(l_persons.length() > 0) l_ret += QString("%1<listPerson>\n%2%1</listPerson>\n").arg(indentOf(p_indent), l_persons);
+    for(auto l_it = l_items.cbegin(); l_it != l_items.cend(); ++l_it)
+        l_ret += QString("%1<list type=\"%2\">\n%3%1</list>\n").arg(indentOf(p_indent), l_it.key(), l_it.value());
+    return l_ret;
 }
 
 /** --------------------------------------------------------------- WorkInterp ---------------------------------
@@ -409,7 +518,7 @@ M1MidPlane::Interp::TEIFileList M1MidPlane::WorkInterp::teiLexiconFiles(){
             if(!l_sources.contains(l_source)) l_sources.append(l_source);
 
     QString l_work_key = m_myself->getField(M1Env::TEI_XMLID_ATTR_SIID);
-    if(l_work_key.isEmpty()) l_work_key = QString("m1_work_%1").arg(m_myself->item_id());
+    l_work_key = l_work_key.isEmpty() ? QString("m1_work_%1").arg(m_myself->item_id()) : TEIInterface::bareKey(l_work_key);
     TEIFileList l_ret;
     for(const QString& l_source : std::as_const(l_sources)){
         QString l_div;
@@ -417,7 +526,7 @@ M1MidPlane::Interp::TEIFileList M1MidPlane::WorkInterp::teiLexiconFiles(){
         for(const auto& l_entry : std::as_const(l_entries))
             if(l_entry->senseSources().contains(l_source))
                 l_div += "        " + l_entry->entryTEIXML(++l_n, &l_source) + "\n";
-        const QString l_xml_id = l_source.isEmpty() ? l_work_key + "_lexicon" : l_source;
+        const QString l_xml_id = l_source.isEmpty() ? TEIInterface::compositeTextKey(l_work_key + "_lexicon") : l_source;
         l_ret.append({l_xml_id, QString(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
             "<TEI xmlns=\"http://www.tei-c.org/ns/1.0\">\n"
@@ -433,12 +542,13 @@ M1MidPlane::Interp::TEIFileList M1MidPlane::WorkInterp::teiLexiconFiles(){
             "  </teiHeader>\n"
             "  <text>\n"
             "    <body>\n"
-            "      <div type=\"lexicon\">\n%4"
+            "      <div type=\"lexicon\" xml:id=\"_%5\">\n%4"
             "      </div>\n"
             "    </body>\n"
             "  </text>\n"
             "</TEI>\n").arg(l_xml_id.toHtmlEscaped(), QString(m_myself->text()).toHtmlEscaped(),
-                            indentOf(4) + getTEIXMLVirtual(4) + "\n", l_div)});
+                            indentOf(4) + getTEIXMLVirtual(4) + "\n" + TextInterp::otherDefinitionsTEIXML(l_div, {m_myself}, {}, 4), l_div,
+                            TEIInterface::contentGuid(TEIInterface::bareKey(l_xml_id), "div", "lexicon"))});
     }
     return l_ret;
 }

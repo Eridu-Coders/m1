@@ -1760,6 +1760,7 @@ private:
         M1Store::Item_lv2* l_chunk = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_label);
         l_chunk->setType(M1Env::TEXT_CHUNK_SIID);
         l_chunk->setFieldEdge(p_tag, M1Env::TEI_TAG_NAME_SIID);
+        TEIInterface::setNewGuid(l_chunk);     // <q>, <head>
         return l_chunk;
     }
 

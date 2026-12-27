@@ -82,6 +82,7 @@ set(PROJECT_SOURCES
         m1C_interp_files.cpp
         m1C_tei_actions.h
         m1C_interp_tei_actions.cpp
+        m1C_tei_ids.cpp
 )
 
 # m1D_passages_panel.h

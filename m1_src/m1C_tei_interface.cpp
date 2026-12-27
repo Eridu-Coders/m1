@@ -656,8 +656,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal1(const QString& p_file_path, bool
 /**
  * @brief Store the key of a <name>, <author> or <term> chunk in a NMTMK field
  *
- * The key is @xml:id if present, otherwise @ref (leading '#' removed, so that a reference
- * and the xml:id it points to yield the same key). Nothing is stored if neither is present.
+ * The key is that of @ref (leading '#' removed): in the text, @xml:id is refused by preScan(). Nothing is stored if there is none.
  * @param p_chunk the chunk created for the element
  * @param p_xml_id value of @xml:id ("" if absent)
  * @param p_ref value of @ref ("" if absent)
@@ -930,6 +929,7 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
                 M1Store::Item_lv2* l_div_node = cm_last_created;
                 cm_tei_elements_stack.push(TEIStackLevel(TEIEntityType::ChunkHeading,
                                                          create_chunk(QString("Heading %1").arg(l_heading_number++), "head", "")));
+                setNewGuid(cm_tei_elements_stack.top().item());
                 create_chunk(l_type == "question" ? "Question:" : "Answer:", "Characters");
                 cm_tei_elements_stack.pop();
                 cm_last_created = l_div_node;
@@ -1370,7 +1370,8 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
             if(l_opener.length() > 0) cm_tei_elements_stack.top().setPendingOpener(l_opener);
         }
 
-        // store @xml:id (TEXID) and @ref (TEREF) of this start tag, if any, on the node created for it
+        // store @xml:id (TEXID, or TEIID for the elements having a GUID) and @ref (TEREF) of this start tag, if any, on the
+        // node created for it
         if(l_tt == QXmlStreamReader::StartElement){
             if(l_start_tag == "figure"){
                 // no node yet (created by the following <graphic>)
@@ -1380,10 +1381,18 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
             else{
                 if(l_start_tag == "graphic"){
                     // the figure node stands for both <figure> and <graphic>: the <graphic> attributes take precedence
-                    if(l_start_xml_id.length() == 0) l_start_xml_id = l_figure_xml_id;
+                    // (but the GUID is that of the <figure>)
+                    if(l_figure_xml_id.length() > 0) l_start_xml_id = l_figure_xml_id;
                     if(l_start_ref.length() == 0) l_start_ref = l_figure_ref;
                     l_figure_xml_id.clear();
                     l_figure_ref.clear();
+                }
+                // GUID of the file (checked by preScan()), new one in append mode (see appendToText())
+                if(cm_last_created != nullptr && (isGuidTag(l_start_tag) || l_start_tag == "graphic")){
+                    const QString l_guid = guidFromXmlId(l_start_xml_id);
+                    if(l_guid.length() > 0) cm_last_created->setFieldEdge(l_guid, M1Env::TEI_GUID_SIID);
+                    else setNewGuid(cm_last_created);
+                    l_start_xml_id.clear();
                 }
                 if(l_start_xml_id.length() > 0 || l_start_ref.length() > 0){
                     if(cm_last_created != nullptr){
@@ -1401,6 +1410,8 @@ void M1MidPlane::TEIInterface::loadTeiInternal(const QString& p_file_path, bool 
     if(cm_work != nullptr)
         for(const QString& l_key : std::as_const(cm_pending_work_authors)){
             M1Store::Item_lv2* l_person = getPersonForAuthor(l_key);
+            // not cited in the body: created from its definition in <listPerson>
+            if(l_person == nullptr) l_person = getPersonFromKey(l_key);
             if(l_person != nullptr)
                 cm_work->linkTo(l_person, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
         }

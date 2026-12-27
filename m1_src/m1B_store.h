@@ -3,6 +3,7 @@
 
 #include <lmdb.h>
 
+#include <functional>
 #include <map>
 
 #include <QDateTime>
@@ -126,7 +127,11 @@ namespace M1Store{
         static void initBaseGraph();
         static void upgradeGraph();
         static void runDataMigrations();
+        /// data migrations of the higher layers, by graph version (see registerDataMigration())
+        static std::map<unsigned int, std::function<void()>> cm_registered_migrations;
     public:
+        static void registerDataMigration(const unsigned int p_version, std::function<void()> p_migration);
+        static void runRegisteredMigration(const unsigned int p_version);
     private:
 
         static void dbgUtilDump();

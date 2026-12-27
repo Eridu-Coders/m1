@@ -101,6 +101,9 @@ int main(int argc, char *argv[])
     M1Store::EnvStatic::addExcludeCatergoryForScreen("lv2.test");
     M1Store::EnvStatic::addExcludeCatergoryForScreen("store.storage");
 
+    // data migrations of the C layer (see g_data_migrations in gen_graph_init.py)
+    M1Store::StorageStatic::registerDataMigration(4, &M1MidPlane::TEIInterface::migrateToGuids);
+
     if(l_program_options_vm.count("reset")) M1Store::StorageStatic::storeSetUp(true);
     else M1Store::StorageStatic::storeSetUp(false);
 

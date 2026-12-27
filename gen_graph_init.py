@@ -497,6 +497,7 @@ g_special_vertices = [
     [3, 'ORGLC', 'Organization location',    ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_LOCATION_SIID',         None,  'Organization location (TEI <org>/<location>)'],
     [3, 'ORGID', 'Organization identifier',  ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_IDNO_SIID',             None,  'Organization identifier, "TYPE: value" or "value" (TEI <org>/<idno>)'],
     [3, 'ORGNT', 'Organization note',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'ORG_NOTE_SIID',             None,  'Organization note (TEI <org>/<note>)'],
+    [4, 'TEIID', 'TEI GUID',                 ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'TEI_GUID_SIID',             None,  'GUID of a TEI <div>, <p>, <head>, <quote>, <figure>, <row> or <item> (its @xml:id without the leading _)'],
     # --------------------------- Contact ID fields -----------------------
     [1, 'MSGLK', 'Messaging app links',       ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_MSG_LINKS_SIID', None,       'Phone number messaging app links (W/T/S/V)'],
     [1, 'PHNCC', 'Phone country code',        ['SI_IS_TYPE', 'SI_FIELD_TYPE'],             None,                        'PHONE_COUNTRY_CODE_SIID', None,    'Phone number country code'],
@@ -639,7 +640,11 @@ g_vertices = [
 # (from GraphInit::data_migration_step(), called by StorageStatic::storeSetUp() AFTER set_pseudo_constants(), so that the
 # migration code can use the *_SIID constants; the structural upgrade steps v_xx_to_yy() run before). A version may have only
 # a data migration (no new rows): its v_xx_to_yy() is then empty
+# The TEI migrations are in the C layer (not linked in all the executables using this file): registered by main() with
+# StorageStatic::registerDataMigration()
 g_data_migrations = {
+    # composite text/work keys, GUIDs (TEIID) of the TEI elements, name/term keys only in @ref: TEIInterface::migrateToGuids()
+    4: 'M1Store::StorageStatic::runRegisteredMigration(4);',
 }
 
 g_declaration_template = """

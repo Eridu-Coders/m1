@@ -859,9 +859,10 @@ M1Store::Item_lv2* M1MidPlane::TEIInterface::getPersonForAuthor(const QString& p
  * @param p_title [out] work title (text of the first <title>)
  * @param p_subtitle [out] work subtitle (text of the <title type="sub">, "" if none)
  * @param p_key [out] @xml:id of the <title> ("" if none)
- * @param p_authors [out] (key, text) of each <author> (key = @xml:id or @ref without '#')
+ * @param p_authors [out] (key, text) of each <author> (key = @ref without '#')
+ * @param p_errors receives the <author>s having an @xml:id: it belongs in the <listPerson> (nullptr allowed)
  */
-void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_subtitle, QString& p_key, QList<std::pair<QString, QString>>& p_authors){
+void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_subtitle, QString& p_key, QList<std::pair<QString, QString>>& p_authors, QStringList* p_errors){
     while(p_reader.readNextStartElement()){
         if(p_reader.name() == QString("title") && p_title.length() == 0){
             p_key = p_reader.attributes().value("xml:id").toString().trimmed();
@@ -870,11 +871,10 @@ void M1MidPlane::TEIInterface::readMonogr(QXmlStreamReader& p_reader, QString& p
         else if(p_reader.name() == QString("title") && p_reader.attributes().value("type") == QString("sub"))
             p_subtitle = p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified();
         else if(p_reader.name() == QString("author")){
-            QString l_key = p_reader.attributes().value("xml:id").toString().trimmed();
-            if(l_key.length() == 0){
-                l_key = p_reader.attributes().value("ref").toString().trimmed();
-                if(l_key.startsWith('#')) l_key = l_key.mid(1);
-            }
+            const QString l_key = nameTermKey(QString(), p_reader.attributes().value("ref").toString());
+            if(p_errors != nullptr && p_reader.attributes().hasAttribute("xml:id"))
+                p_errors->append(QString("line %1: header <author xml:id=\"%2\">: its key goes in @ref, its @xml:id in <listPerson>")
+                                     .arg(p_reader.lineNumber()).arg(p_reader.attributes().value("xml:id").toString()));
             p_authors.append({l_key, p_reader.readElementText(QXmlStreamReader::IncludeChildElements).simplified()});
         }
         else p_reader.skipCurrentElement();
@@ -1287,6 +1287,8 @@ void M1MidPlane::TEIInterface::attachOrg(M1Store::Item_lv2* p_entry, M1Store::It
 bool M1MidPlane::TEIInterface::linkTextAuthor(M1Store::Item_lv2* p_text, const QString& p_name, const QString& p_key, const bool p_last_chance){
     M1Store::Item_lv2* l_author = getPersonForAuthor(p_key);
     if(l_author == nullptr && !p_last_chance && cm_list_person.contains(p_key)) return false;
+    // not cited in the body: created from its definition in <listPerson>
+    if(l_author == nullptr) l_author = getPersonFromKey(p_key);
     if(l_author == nullptr) l_author = getPersonOrg(p_name, "Author", OrgOrPerson::Person, ReturnEntityOrRole::Entity);
     p_text->linkTo(l_author, M1Env::TEXT_WRITTEN_BY_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_bottom);
     return true;
@@ -1465,7 +1467,9 @@ void M1MidPlane::TEIInterface::readHeaderList(QXmlStreamReader& p_reader, const 
  *
  * Reads the header lists (cm_list_person, cm_header_category) and checks that the file can be imported. Errors (the import
  * is aborted, all of them listed on stdout):
- * - the text <title> has no @xml:id, or a text with this @xml:id has already been imported
+ * - the text <title> or the work <title> has no composite @xml:id (key_GUID), or a text with this @xml:id has already been imported
+ * - an element taking a GUID (see isGuidTag()) has no @xml:id of the form "_" + GUID, or one already used in the file
+ * - a <name>, <term> or <author> (header authors included) has an @xml:id: it belongs in the header lists; a <term> has no @ref
  * - no <monogr>/<title> (the lexicon belongs to the work)
  * - a @ref of a <name>, <term> or <author> holds several keys
  * - the key of a <name> or <term> is neither defined in the header lists nor already in the lexicon of the work
@@ -1522,6 +1526,12 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     QList<bool> l_text_open;     // per open element below <text>: is it a container
     int l_containers = 0;
     int l_structure_errors = 0;
+    // GUIDs and keys (see m1C_tei_ids.cpp). Not checked in append mode: AI answers carry neither GUIDs nor new keys
+    QMap<QString, int> l_id_error_counts;
+    QSet<QString> l_guids;
+    auto l_id_error = [&](const QString& p_kind, const QString& p_message, qint64 p_line){
+        if(l_id_error_counts[p_kind]++ < 5) l_errors.append(QString("line %1: %2").arg(p_line).arg(p_message));
+    };
     auto l_structure_error = [&](const QString& p_what, qint64 p_line){
         if(l_structure_errors++ < 5)
             l_errors.append(QString("line %1: %2 outside any <div>: text must be inside a <div> (or <front>, <back>, <titlePage>, ...)")
@@ -1555,6 +1565,24 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
                     l_structure_error(QString("<%1>").arg(l_name), l_reader.lineNumber());
                 l_text_open.append(l_container);
                 if(l_container) l_containers++;
+
+                const QString l_xml_id = l_reader.attributes().value("xml:id").toString().trimmed();
+                if(cm_append_root == nullptr && isGuidTag(l_name)){
+                    const QString l_guid = guidFromXmlId(l_xml_id);
+                    if(l_xml_id.isEmpty()) l_id_error("no guid", QString("<%1> has no @xml:id").arg(l_name), l_reader.lineNumber());
+                    else if(l_guid.isEmpty())
+                        l_id_error("not guid", QString("<%1 xml:id=\"%2\">: not \"_\" + GUID").arg(l_name, l_xml_id), l_reader.lineNumber());
+                    else if(l_guids.contains(l_guid))
+                        l_id_error("dup guid", QString("<%1 xml:id=\"%2\">: GUID already used in this file").arg(l_name, l_xml_id), l_reader.lineNumber());
+                    l_guids.insert(l_guid);
+                }
+                else if(cm_append_root == nullptr && isKeyedTag(l_name)){
+                    if(l_xml_id.length() > 0)
+                        l_id_error("key id", QString("<%1 xml:id=\"%2\">: in the text, keys go in @ref (the @xml:id is in the header list)")
+                                                 .arg(l_name, l_xml_id), l_reader.lineNumber());
+                    else if(l_name == "term" && l_reader.attributes().value("ref").trimmed().isEmpty())
+                        l_id_error("no ref", "<term> without @ref", l_reader.lineNumber());
+                }
             }
             else if(l_tt == QXmlStreamReader::Characters && l_containers == 0 && !l_reader.isWhitespace())
                 l_structure_error(QString("text \"%1\"").arg(M1Store::StorageStatic::maxLengthChop(l_reader.text().toString().simplified(), 40)),
@@ -1583,7 +1611,10 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
         else if(!l_in_header && l_tag == "body") l_in_body = true;
 
         if(l_in_header){
-            if(l_tag == "monogr") readMonogr(l_reader, l_work_title, l_work_subtitle, l_work_key, l_work_authors);
+            if(l_tag == "monogr") readMonogr(l_reader, l_work_title, l_work_subtitle, l_work_key, l_work_authors, &l_errors);
+            else if(l_tag == "author" && cm_append_root == nullptr && l_reader.attributes().hasAttribute("xml:id"))
+                l_errors.append(QString("line %1: header <author xml:id=\"%2\">: its key goes in @ref, its @xml:id in <listPerson>")
+                                    .arg(l_reader.lineNumber()).arg(l_reader.attributes().value("xml:id").toString()));
             else if(l_tag == "listPerson"){
                 readListPerson(l_reader);
                 for(auto l_it = cm_list_person.constBegin(); l_it != cm_list_person.constEnd(); ++l_it)
@@ -1635,6 +1666,8 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     if(cm_append_root != nullptr){}
     else if(l_text_xml_id.length() == 0)
         l_errors.append("the text <title> has no @xml:id");
+    else if(!isCompositeKey(l_text_xml_id))
+        l_errors.append(QString("the @xml:id of the text <title>, \"%1\", is not of the form key_GUID").arg(l_text_xml_id));
     else{
         M1Store::Item_lv2* l_texts_type = M1Store::Item_lv2::getExisting(M1Env::TEXT_SIID);
         for(M1Store::Item_lv2_iterator l_it = l_texts_type->getIteratorTop(); !l_it.beyondEnd(); l_it.next())
@@ -1648,6 +1681,12 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
     // work and its existing lexicon entries
     cm_lexicon_only = l_has_lexicon && !l_has_text;
     if(l_work_title.length() == 0 && cm_append_root == nullptr) l_errors.append("no <monogr>/<title>: unknown work, the lexicon cannot be built");
+    else if(cm_append_root == nullptr && !isCompositeKey(l_work_key))
+        l_errors.append(QString("the @xml:id of the work <title>, \"%1\", is not of the form key_GUID").arg(l_work_key));
+    for(auto l_it = l_id_error_counts.cbegin(); l_it != l_id_error_counts.cend(); ++l_it)
+        if(l_it.value() > 5) l_errors.append(QString("... and %1 more error(s) of the same kind (%2)").arg(l_it.value() - 5).arg(l_it.key()));
+    if(!l_id_error_counts.isEmpty() || (cm_append_root == nullptr && l_text_xml_id.length() > 0 && !isCompositeKey(l_text_xml_id)))
+        l_errors.append("file not in the current TEI format: convert it with \"XML TEI Imports/update_tei_ids.py\"");
     M1Store::Item_lv2* l_work = cm_append_root != nullptr ? nullptr : findWork(l_work_title, l_work_key);
     loadLexicon(l_work, false);
 
@@ -1681,7 +1720,9 @@ QString M1MidPlane::TEIInterface::preScan(const QString& p_file_path){
             l_reported.insert(l_key);
         }
         else if(l_category.length() == 0 && !cm_lex_entries.contains(l_key)){
-            if(l_tag == "author")
+            // defined in <listPerson> without a @type: not a lexicon entry, nothing to report
+            if(l_tag == "author" && cm_header_category.contains(l_key)){}
+            else if(l_tag == "author")
                 l_warnings.append(QString("line %1: <author> key [%2] is not in <listPerson>: no lexicon entry").arg(l_line).arg(l_key));
             else if(cm_append_root != nullptr)
                 l_errors.append(QString("line %1: <%2> key [%3] is not one of the lexicon keys that may be used here")

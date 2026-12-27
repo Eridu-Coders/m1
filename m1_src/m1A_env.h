@@ -31,7 +31,8 @@ extern QRegularExpression g_re_remove_grc;
  * @{
  */
 #ifndef QT_NO_DEBUG_OUTPUT
-#define M1_FUNC_ENTRY(a, b) M1Env::EnvStatic::entry(a, b, __FILE__, __LINE__, __PRETTY_FUNCTION__, __FUNCTION__);
+// the message is only built if it is going to be used (it may be expensive: dbgShort(), ...)
+#define M1_FUNC_ENTRY(a, b) M1Env::EnvStatic::entry(a, (a().isDebugEnabled() || M1Env::EnvStatic::debugExtra()) ? QString(b) : QString(), __FILE__, __LINE__, __PRETTY_FUNCTION__, __FUNCTION__);
 #define M1_FUNC_EXIT M1Env::EnvStatic::exit(__FILE__, __LINE__, __PRETTY_FUNCTION__, __FUNCTION__);
 #else
 #define M1_FUNC_ENTRY(a, b)
@@ -106,6 +107,7 @@ class EnvStatic{
 
         static void setSilentMode(bool p_set);
         static void setNormalFilter(const QString& p_filter);
+        static bool debugExtra(){return cm_debug_extra;}
         static void setTmpDebug(bool p_on);
 };
 

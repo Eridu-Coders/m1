@@ -181,6 +181,7 @@ void M1MidPlane::TEIActions::createDiv(M1Store::Item_lv2* p_parent, M1UI::TreeDi
         // <div>
         M1Store::Item_lv2* l_div = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("type=[%1] n=%2").arg(l_type).arg(l_div_n));
         l_div->setType(M1Env::TEXT_DIV_SIID);
+        TEIInterface::setNewGuid(l_div);
         l_parent->linkTo(l_div, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
         l_div->setFieldEdge(l_type, M1Env::TEI_TYPE_ATTR_SIID);
         l_div->setFieldEdge(l_div_n, M1Env::TEI_N_ATTR_SIID);
@@ -189,6 +190,7 @@ void M1MidPlane::TEIActions::createDiv(M1Store::Item_lv2* p_parent, M1UI::TreeDi
         M1Store::Item_lv2* l_head = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Heading");
         l_head->setType(M1Env::TEXT_CHUNK_SIID);
         l_head->setFieldEdge("head", M1Env::TEI_TAG_NAME_SIID);
+        TEIInterface::setNewGuid(l_head);
         l_div->linkTo(l_head, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
         // heading text
@@ -201,6 +203,7 @@ void M1MidPlane::TEIActions::createDiv(M1Store::Item_lv2* p_parent, M1UI::TreeDi
         if(l_create_para){
             M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Paragraph 1");
             l_para->setType(M1Env::TEXT_PARA_SIID);
+            TEIInterface::setNewGuid(l_para);
             l_div->linkTo(l_para, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
             M1Store::Item_lv2* l_para_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "New Chunk");
@@ -237,6 +240,7 @@ void M1MidPlane::TEIActions::createParagraph(M1Store::Item_lv2* p_div, M1UI::Tre
 
         M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, QString("Paragraph %1").arg(l_p_count + 1));
         l_para->setType(M1Env::TEXT_PARA_SIID);
+        TEIInterface::setNewGuid(l_para);
         l_div->linkTo(l_para, M1Env::OWNS_SIID, M1Store::InsertionPoint::at_bottom, M1Store::InsertionPoint::at_top);
 
         M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "[New Paragraph]");
@@ -276,11 +280,13 @@ void M1MidPlane::TEIActions::createEmptyText(M1Store::Item_lv2* p_work, const QS
     // text root
     M1Store::Item_lv2* l_text = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_title);
     l_text->setType(M1Env::TEXT_SIID);
+    TEIInterface::setNewTextKey(l_text);
     l_text->linkTo(p_work, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
 
     // <div>
     M1Store::Item_lv2* l_div = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "type=[chapter] n=1");
     l_div->setType(M1Env::TEXT_DIV_SIID);
+    TEIInterface::setNewGuid(l_div);
     l_text->linkTo(l_div, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
     l_div->setFieldEdge("chapter", M1Env::TEI_TYPE_ATTR_SIID);
     l_div->setFieldEdge("1", M1Env::TEI_N_ATTR_SIID);
@@ -289,6 +295,7 @@ void M1MidPlane::TEIActions::createEmptyText(M1Store::Item_lv2* p_work, const QS
     M1Store::Item_lv2* l_head = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Heading");
     l_head->setType(M1Env::TEXT_CHUNK_SIID);
     l_head->setFieldEdge("head", M1Env::TEI_TAG_NAME_SIID);
+    TEIInterface::setNewGuid(l_head);
     l_div->linkTo(l_head, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
 
     M1Store::Item_lv2* l_head_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, p_head);
@@ -300,6 +307,7 @@ void M1MidPlane::TEIActions::createEmptyText(M1Store::Item_lv2* p_work, const QS
     if(!p_with_para) return;
     M1Store::Item_lv2* l_para = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "Paragraph 1");
     l_para->setType(M1Env::TEXT_PARA_SIID);
+    TEIInterface::setNewGuid(l_para);
     l_div->linkTo(l_para, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
 
     M1Store::Item_lv2* l_chars = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, "New Chunk");
@@ -397,6 +405,7 @@ void M1MidPlane::TEIActions::createWork(M1Store::Item_lv2* p_parent, M1UI::TreeD
 
         M1Store::Item_lv2* l_work = M1Store::Item_lv2::getNew(M1Env::FULL_VERTEX, l_title_text);
         l_work->setType(M1Env::WORKS_SIID);
+        TEIInterface::setNewWorkKey(l_work);
         if(l_parent->item_id() != M1Store::Item_lv2::getExisting(M1Env::WORKS_SIID)->item_id())
             l_parent->linkTo(l_work, M1Env::OWNS_SIID, InsertionPoint::at_bottom, InsertionPoint::at_top);
 

@@ -280,7 +280,7 @@ private:
     static M1Store::Item_lv2* getOrgFromKey(const QString& p_key);
     static bool linkTextAuthor(M1Store::Item_lv2* p_text, const QString& p_name, const QString& p_key, const bool p_last_chance);
     static void readMonogr(QXmlStreamReader& p_reader, QString& p_title, QString& p_subtitle, QString& p_key,
-                           QList<std::pair<QString, QString>>& p_authors);
+                           QList<std::pair<QString, QString>>& p_authors, QStringList* p_errors = nullptr);
     static M1Store::Item_lv2* findWork(const QString& p_title, const QString& p_key);
     static M1Store::Item_lv2* linkTextToWork(M1Store::Item_lv2* p_text, const QString& p_title, const QString& p_subtitle, const QString& p_key,
                                              const QList<std::pair<QString, QString>>& p_authors);
@@ -402,6 +402,24 @@ public:
         static const QSet<QString> ls_tags{"titlePart", "byline", "docAuthor", "docDate", "docEdition", "docImprint"};
         return ls_tags;
     }
+    // GUIDs and composite keys (see m1C_tei_ids.cpp)
+    /// tags whose elements have a GUID (@xml:id = "_" + GUID, TEIID field), front/back matter containers included
+    static bool isGuidTag(const QString& p_tag){
+        static const QSet<QString> ls_tags{"div", "p", "head", "quote", "q", "figure", "row", "item"};
+        return ls_tags.contains(p_tag) || divLikeTags().contains(p_tag);
+    }
+    static QString guidTagOf(const M1Store::Item_lv2* p_node);
+    static QString guidFromXmlId(const QString& p_xml_id);
+    static QString contentGuid(const QString& p_text_key, const QString& p_tag, const QString& p_content, const int p_occurrence = 1);
+    static void setNewGuid(M1Store::Item_lv2* p_node);
+    static bool isCompositeKey(const QString& p_key);
+    static QString bareKey(const QString& p_key);
+    static QString compositeTextKey(const QString& p_bare_key);
+    static QString compositeWorkKey(const QString& p_bare_key);
+    static void setNewTextKey(M1Store::Item_lv2* p_text);
+    static void setNewWorkKey(M1Store::Item_lv2* p_work);
+    static bool isKeyedTag(const QString& p_tag){return p_tag == "name" || p_tag == "term" || p_tag == "author";}
+    static void migrateToGuids();
     static QString lexiconFolderLabelOf(const QString& p_category){return lexiconFolderLabel(p_category);}
     static M1Store::Item_lv2* workOf(M1Store::Item_lv2* p_node);
     static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);

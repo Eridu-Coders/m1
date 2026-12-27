@@ -45,6 +45,7 @@ M1Store::SpecialItemID M1Store::StorageStatic::cm_next_special{0};
 // current version of graph structure
 unsigned int M1Store::StorageStatic::cm_current_version{1};
 unsigned int M1Store::StorageStatic::cm_upgraded_from{1};
+std::map<unsigned int, std::function<void()>> M1Store::StorageStatic::cm_registered_migrations;
 unsigned int M1Store::StorageStatic::cm_tei_editor_font_size{0};
 
 // Mnemonic --> SpecialItem* associative array
@@ -333,6 +334,28 @@ void M1Store::StorageStatic::runDataMigrations(){
     }
     cm_upgraded_from = cm_current_version;
     M1Store::StorageStatic::mmapSync();
+}
+
+/**
+ * @brief Registers a data migration written in a higher layer (e.g. TEI), which this layer cannot call directly. To be
+ * called before storeSetUp()
+ * @param p_version the graph version it leads to (its entry in g_data_migrations calls runRegisteredMigration())
+ * @param p_migration the migration (idempotent, see runDataMigrations())
+ */
+void M1Store::StorageStatic::registerDataMigration(const unsigned int p_version, std::function<void()> p_migration){
+    cm_registered_migrations[p_version] = std::move(p_migration);
+}
+
+/**
+ * @brief Runs the registered data migration of a version. None registered (executables without the TEI layer, whose stores
+ * hold no TEI data): warning only
+ * @param p_version the graph version
+ */
+void M1Store::StorageStatic::runRegisteredMigration(const unsigned int p_version){
+    const auto l_it = cm_registered_migrations.find(p_version);
+    if(l_it == cm_registered_migrations.end())
+        qCWarning(g_cat_store) << QString("No data migration registered for graph version %1").arg(p_version);
+    else l_it->second();
 }
 
 /**

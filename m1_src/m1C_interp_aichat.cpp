@@ -161,6 +161,7 @@ M1Store::Item_lv2* M1MidPlane::AIChatInterp::createChat(Item_lv2* p_parent, cons
     Item_lv2* l_log = Item_lv2::getNew(M1Env::FULL_VERTEX, p_title + QString::fromUtf8(" — Chat Log"));
     l_log->setType(M1Env::TEXT_SIID);
     l_log->setType(M1Env::AICHAT_LOG_SIID);
+    TEIInterface::setNewTextKey(l_log);
     l_log->linkTo(l_chat, M1Env::BLNGS_SIID, InsertionPoint::at_top, InsertionPoint::at_bottom);
 
     // context folder: descending edge below the auto edge of the chat
@@ -299,6 +300,7 @@ QList<M1Store::Item_lv2*> M1MidPlane::AIChatInterp::cycles(const Item_lv2* p_cha
 void M1MidPlane::AIChatInterp::cycleParts(const Item_lv2* p_cycle, QString& p_question, QString& p_answer){
     p_question.clear();
     p_answer.clear();
+    const TEI_Container::WithoutIds l_without_ids;     // GUIDs are of no use to the chatbot, which must not produce any
     for(const auto& l_child : TEI_Container::teiChildren(p_cycle)){
         if(!l_child->myself()->isOfType(M1Env::TEXT_DIV_SIID)) continue;
         const QString l_type = l_child->myself()->getField(M1Env::TEI_TYPE_ATTR_SIID);
@@ -1304,6 +1306,7 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(Item_lv2* p_ite
  */
 QString M1MidPlane::AIChatContextFolderInterp::buildContext(QStringList& p_warnings) const{
     const Item_lv2* l_chat = chat();
+    const TEI_Container::WithoutIds l_without_ids;
     QSet<unsigned long long> l_visited;
     if(l_chat != nullptr) l_visited.insert(l_chat->item_id());     // a chat never exports itself
     QString l_divs;
