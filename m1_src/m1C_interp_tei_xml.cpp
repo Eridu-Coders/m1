@@ -166,14 +166,14 @@ QString M1MidPlane::TEI_Container::teiContent(const int p_indent) const{
     for(const auto& l_child : teiChildren(m_myself)){
         if(!teiExportsChild(l_child)) continue;
         if(l_child->teiIsBlock() || teiIsStructural()){
-            l_ret += "\n" + indentOf(p_indent + 1) + l_child->getTEIXMLVirtual(p_indent + 1);
+            l_ret += "\n" + indentOf(p_indent + 1) + l_child->getTEIXMLFragment(p_indent + 1);
             l_has_block = true;
             l_first_inline = true;
         }
         else{
             const QString l_pctlf = l_child->myself()->getField(M1Env::PCTLF_SIID);
             l_ret += (l_first_inline ? l_pctlf.trimmed() : l_pctlf).toHtmlEscaped();
-            l_ret += l_child->getTEIXMLVirtual(p_indent);
+            l_ret += l_child->getTEIXMLFragment(p_indent);
             l_ret += l_child->myself()->getField(M1Env::PCTRT_SIID).toHtmlEscaped();
             l_first_inline = false;
         }
@@ -306,7 +306,7 @@ QString M1MidPlane::TEI_EgInterp::getTEIXMLVirtual(const int p_indent){
 QString M1MidPlane::TextInterp::getTEIXMLVirtual(const int p_indent){
     QString l_ret;
     for(const auto& l_child : TEI_Container::teiChildren(m_myself))
-        l_ret += indentOf(p_indent) + l_child->getTEIXMLVirtual(p_indent) + "\n";
+        l_ret += indentOf(p_indent) + l_child->getTEIXMLFragment(p_indent) + "\n";
     return l_ret;
 }
 
@@ -320,9 +320,9 @@ QString M1MidPlane::TextInterp::teiTextContent(const int p_indent) const{
     QString l_front, l_body, l_back;
     for(const auto& l_child : TEI_Container::teiChildren(m_myself)){
         const QString l_tag = l_child->teiIsBlock() ? l_child->myself()->getField(M1Env::TEI_TAG_NAME_SIID) : QString();
-        if(l_tag == "front") l_front += l_in + l_child->getTEIXMLVirtual(p_indent) + "\n";
-        else if(l_tag == "back") l_back += l_in + l_child->getTEIXMLVirtual(p_indent) + "\n";
-        else l_body += l_in + "  " + l_child->getTEIXMLVirtual(p_indent + 1) + "\n";
+        if(l_tag == "front") l_front += l_in + l_child->getTEIXMLFragment(p_indent) + "\n";
+        else if(l_tag == "back") l_back += l_in + l_child->getTEIXMLFragment(p_indent) + "\n";
+        else l_body += l_in + "  " + l_child->getTEIXMLFragment(p_indent + 1) + "\n";
     }
     return l_front + l_in + "<body>\n" + l_body + l_in + "</body>\n" + l_back;
 }
@@ -383,7 +383,7 @@ QString M1MidPlane::TextInterp::teiDocument(QStringList& p_warnings){
                    "  <text>\n%4"
                    "  </text>\n"
                    "</TEI>\n")
-        .arg(l_titles, l_work == nullptr ? QString() : indentOf(4) + getInterp(l_work)->getTEIXMLVirtual(4) + "\n",
+        .arg(l_titles, l_work == nullptr ? QString() : indentOf(4) + getInterp(l_work)->getTEIXMLFragment(4) + "\n",
              l_lists + otherDefinitionsTEIXML(l_lists, {m_myself, l_work}, TEI_Container::teiChildren(m_myself), 4), teiTextContent(2));
 }
 

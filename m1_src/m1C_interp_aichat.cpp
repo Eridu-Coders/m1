@@ -292,7 +292,7 @@ QList<M1Store::Item_lv2*> M1MidPlane::AIChatInterp::cycles(const Item_lv2* p_cha
 }
 
 /**
- * @brief The question and answer of a cycle, as TEI (see Interp::getTEIXMLVirtual())
+ * @brief The question and answer of a cycle, as TEI (see Interp::getTEIXMLFragment())
  * @param p_cycle the cycle
  * @param p_question receives the <div type="question"> ("" if none)
  * @param p_answer receives the <div type="answer"> ("" if none)
@@ -304,8 +304,8 @@ void M1MidPlane::AIChatInterp::cycleParts(const Item_lv2* p_cycle, QString& p_qu
     for(const auto& l_child : TEI_Container::teiChildren(p_cycle)){
         if(!l_child->myself()->isOfType(M1Env::TEXT_DIV_SIID)) continue;
         const QString l_type = l_child->myself()->getField(M1Env::TEI_TYPE_ATTR_SIID);
-        if(l_type == "question" && p_question.isEmpty()) p_question = l_child->getTEIXMLVirtual();
-        else if(l_type == "answer" && p_answer.isEmpty()) p_answer = l_child->getTEIXMLVirtual();
+        if(l_type == "question" && p_question.isEmpty()) p_question = l_child->getTEIXMLFragment();
+        else if(l_type == "answer" && p_answer.isEmpty()) p_answer = l_child->getTEIXMLFragment();
     }
 }
 
@@ -1252,10 +1252,10 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(Item_lv2* p_ite
     const QString l_indent = QString("  ").repeated(p_indent);
 
     const std::shared_ptr<Interp> l_interp = getInterp(p_item);
-    if(std::dynamic_pointer_cast<TEI_Container>(l_interp) != nullptr) return l_indent + l_interp->getTEIXMLVirtual(p_indent) + "\n";
+    if(std::dynamic_pointer_cast<TEI_Container>(l_interp) != nullptr) return l_indent + l_interp->getTEIXMLFragment(p_indent) + "\n";
 
     if(p_item->isOfType(M1Env::TEXT_SIID)){
-        const QString l_body = l_interp->getTEIXMLVirtual(p_indent + 1);
+        const QString l_body = l_interp->getTEIXMLFragment(p_indent + 1);
         if(l_body.isEmpty()) return QString();
         return QString("%1<div type=\"text\">\n%1  <head>%2</head>\n%3%1</div>\n")
             .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_body);
@@ -1265,7 +1265,7 @@ QString M1MidPlane::AIChatContextFolderInterp::contextElementTei(Item_lv2* p_ite
     if(AIChatInterp::isChat(p_item)){
         QString l_cycles;
         for(Item_lv2* l_cycle : AIChatInterp::cycles(AIChatInterp::chatLogOf(p_item)))
-            l_cycles += l_indent + "  " + getInterp(l_cycle)->getTEIXMLVirtual(p_indent + 1) + "\n";
+            l_cycles += l_indent + "  " + getInterp(l_cycle)->getTEIXMLFragment(p_indent + 1) + "\n";
         if(l_cycles.isEmpty()) return QString();
         return QString("%1<div type=\"chat\">\n%1  <head>AI chat: %2</head>\n%3%1</div>\n")
             .arg(l_indent, QString(p_item->text()).toHtmlEscaped(), l_cycles);
