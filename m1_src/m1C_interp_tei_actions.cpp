@@ -589,6 +589,25 @@ void M1MidPlane::TEIActions::importTeiText(M1Store::Item_lv2* p_folder, M1UI::Tr
 }
 
 /**
+ * @brief Asks whether the GUIDs missing in a TEI file must be supplied
+ * @param p_name name of the file
+ * @param p_parent parent of the dialog
+ * @return true: "Yes - Proceed"; false: "No - Abort" (or dialog closed)
+ */
+static bool askSupplyGuids(const QString& p_name, QWidget* p_parent){
+    QMessageBox l_box(QMessageBox::Question, "Import TEI XML Text",
+                      "This XML TEI file does not have all the required GUID keys. Should I supply them?", QMessageBox::NoButton, p_parent);
+    l_box.setInformativeText(QString("%1\n\nThe keys will be written into the file itself.").arg(p_name));
+    l_box.setTextFormat(Qt::PlainText);
+    QPushButton* l_yes = l_box.addButton("Yes - Proceed", QMessageBox::AcceptRole);
+    QPushButton* l_no = l_box.addButton("No - Abort", QMessageBox::RejectRole);
+    l_box.setDefaultButton(l_yes);
+    l_box.setEscapeButton(l_no);
+    l_box.exec();
+    return l_box.clickedButton() == l_yes;
+}
+
+/**
  * @brief M1MidPlane::TEIActions::importTeiFiles - import of TEI XML files (as the -t option) from a folder's context menu,
  * with progress in the main window's footer
  *
@@ -596,6 +615,9 @@ void M1MidPlane::TEIActions::importTeiText(M1Store::Item_lv2* p_folder, M1UI::Tr
  * under p_folder (folder --OWNS--> Work, if not there already). Warnings go to the "Import warnings" tab. On a blocking
  * error, the failed file's partial data is rolled back, the files already imported are kept, the remaining ones are not
  * imported, and the error is shown in a pop-up
+ *
+ * If a file does not have all its GUIDs, the user is asked whether to supply them (askSupplyGuids()): they are then added to
+ * the file itself before its import (TEIInterface::supplyMissingGuids()). Otherwise the import stops there
  *
  * @param p_folder the folder whose context menu was used
  * @param p_files the TEI files, in import order
@@ -611,6 +633,7 @@ void M1MidPlane::TEIActions::importTeiFiles(M1Store::Item_lv2* p_folder, const Q
 
     QStringList l_warnings;
     QString l_error;
+    bool l_aborted = false;     // by the user
     int l_done = 0;
     for(int l_i = 0; l_i < l_n; l_i++){
         const QString l_path = p_files[l_i];
@@ -620,6 +643,22 @@ void M1MidPlane::TEIActions::importTeiFiles(M1Store::Item_lv2* p_folder, const Q
         TEIInterface::setProgressCallback([p_main_window, l_label, l_i, l_n](double p_fraction){
             p_main_window->showProgress(l_label, (l_i + std::clamp(p_fraction, 0.0, 1.0)) / l_n);
         });
+
+        if(TEIInterface::countMissingGuids(l_path) > 0){
+            QApplication::restoreOverrideCursor();
+            const bool l_supply = askSupplyGuids(l_name, p_main_window);
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            if(!l_supply){
+                l_aborted = true;
+                break;
+            }
+            QString l_guid_error;
+            if(!TEIInterface::supplyMissingGuids(l_path, l_guid_error)){
+                l_error = QString("The GUID keys could not be added to %1:\n%2").arg(l_name, l_guid_error);
+                if(l_done > 0) l_error += QString("\n\n%1 file(s) imported before it were kept.").arg(l_done);
+                break;
+            }
+        }
 
         const int l_tx_before = M1Store::Archive::transactionCount();
         try{
@@ -671,7 +710,7 @@ void M1MidPlane::TEIActions::importTeiFiles(M1Store::Item_lv2* p_folder, const Q
     p_main_window->refresh();
     if(!l_warnings.isEmpty()) p_main_window->addWarnings("Import warnings", l_warnings);
     if(!l_error.isEmpty()) QMessageBox::critical(p_main_window, "Import TEI XML Text", l_error);
-    else p_main_window->statusBar()->showMessage(QString("%1 TEI file(s) imported").arg(l_done), 10000);
+    else p_main_window->statusBar()->showMessage(QString(l_aborted ? "TEI import aborted, %1 file(s) imported" : "%1 TEI file(s) imported").arg(l_done), 10000);
 }
 
 /**

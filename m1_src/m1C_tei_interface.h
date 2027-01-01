@@ -259,6 +259,7 @@ private:
     static bool cm_no_read;
 
     static void loadTeiInternal(const QString& p_file_path, bool p_validate_only=false);
+    static int completeGuids(QString& p_xml, QString& p_error);
     static QString setNameTermKey(M1Store::Item_lv2* p_chunk, const QString& p_xml_id, const QString& p_ref);
     static void readListPerson(QXmlStreamReader& p_reader);
     static PersNameTEI readListPersName(QXmlStreamReader& p_reader);
@@ -420,6 +421,9 @@ public:
     static void setNewWorkKey(M1Store::Item_lv2* p_work);
     static bool isKeyedTag(const QString& p_tag){return p_tag == "name" || p_tag == "term" || p_tag == "author";}
     static void migrateToGuids();
+    // TEI files without (all) their GUIDs: completed on request before the import (see TEIActions::importTeiFiles())
+    static int countMissingGuids(const QString& p_file_path);
+    static bool supplyMissingGuids(const QString& p_file_path, QString& p_error);
     static QString lexiconFolderLabelOf(const QString& p_category){return lexiconFolderLabel(p_category);}
     static M1Store::Item_lv2* workOf(M1Store::Item_lv2* p_node);
     static QList<LexiconKey> lexiconKeys(M1Store::Item_lv2* p_work);
